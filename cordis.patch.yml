@@ -1,0 +1,5 @@
+- insert:
+    - id: intent-canvas
+      name: intent-canvas
+      config:
+        provider: mock
