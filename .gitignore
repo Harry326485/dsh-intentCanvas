@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output (produced by `pnpm run build`)
+lib/
+*.tgz
+*.tsbuildinfo
+
+# Test output
+coverage/
+.vitest/
+test-results/
+
+# Runtime state: the plugin's own session documents and the images the
+# image-gen workbench writes into a session workspace. Anchored to the repo
+# root so it cannot swallow the skills/intent-canvas/ source directory.
+/intent-canvas/
+.smoke-home/
+
+# Local environment and credentials — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
