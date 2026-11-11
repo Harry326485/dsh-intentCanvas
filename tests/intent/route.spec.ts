@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import { INTENT_ROUTE, parseMutation, serveIntent } from '../../src/intent/route'
 import { IntentService } from '../../src/intent/service'
@@ -23,21 +23,43 @@ async function call(
   const address = server.address()
   const port = typeof address === 'object' && address !== null ? address.port : 0
   try {
-    const response = await fetch(`http://127.0.0.1:${String(port)}${INTENT_ROUTE}${options.query ?? ''}`, {
-      method: options.method ?? 'GET',
-      ...(options.body === undefined ? {} : {
+    // OS-assigned ports can be on fetch's forbidden-port list. The route test
+    // uses HTTP directly so a random port does not cause unrelated failures.
+    return await new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
+      const req = request({
+        hostname: '127.0.0.1', port,
+        path: `${INTENT_ROUTE}${options.query ?? ''}`,
+        method: options.method ?? 'GET',
         headers: { 'content-type': 'application/json', ...(options.origin === undefined ? {} : { origin: options.origin }) },
-        body: JSON.stringify(options.body),
-      }),
+      }, response => {
+        const chunks: Buffer[] = []
+        response.on('data', chunk => chunks.push(Buffer.from(chunk)))
+        response.on('error', reject)
+        response.on('end', () => {
+          try {
+            resolve({ status: response.statusCode ?? 0, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+          } catch (error) { reject(error) }
+        })
+      })
+      req.on('error', reject)
+      req.end(options.body === undefined ? undefined : JSON.stringify(options.body))
     })
-    const text = await response.text()
-    return { status: response.status, body: JSON.parse(text) as Record<string, unknown> }
   } finally {
     await new Promise<void>(resolve => { server.close(() => { resolve() }) })
   }
 }
 
 describe('intent route', () => {
+  it('lets the panel explicitly unlock a tag, then edit it without force', async () => {
+    const svc = await service()
+    await svc.mutate('s1', { kind: 'add', draft: { label: '水彩', locked: true } })
+    const tagId = (await svc.snapshot('s1')).tags[0]!.id
+    const unlock = await call(svc, { method: 'POST', query: '?action=mutate&session=s1', body: { kind: 'setLocked', tagId, locked: false } })
+    expect(unlock.body.changed).toBe(true)
+    const edit = await call(svc, { method: 'POST', query: '?action=mutate&session=s1', body: { kind: 'update', tagId, patch: { label: '油画' } } })
+    expect(edit.body.changed).toBe(true)
+    expect((await svc.snapshot('s1')).tags[0]).toMatchObject({ label: '油画', locked: false })
+  })
   it('rejects a request without a session', async () => {
     const svc = await service()
     const result = await call(svc, { query: '?action=snapshot' })

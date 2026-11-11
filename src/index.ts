@@ -45,6 +45,7 @@ import { imageToolContext } from './image-tool-context.js'
 import { withWebAdmission, type WebAdmission } from './web-route.js'
 import { renderMockImage } from './intent/mock-provider.js'
 import { IntentService } from './intent/service.js'
+import type { PromptRecord } from './intent/model.js'
 import { INTENT_ROUTE, serveIntent } from './intent/route.js'
 import { registerIntentTools, sessionIdOf } from './intent/tools.js'
 import { intentSystemContext, INTENT_RULES, sessionIdFromScope } from './intent/context.js'
@@ -478,31 +479,27 @@ export function apply(ctx: Context, config: Config = {}): void {
   /**
    * Stamp a generated image with the prompt revision it came from.
    *
-   * The compiler records a revision before generation, so the newest record is
-   * the one this prompt belongs to. Matching on the prompt text keeps the
-   * attribution correct when a tool is retried or when two images are produced
-   * in one turn: a revision is only reused when its stored prompt equals the
-   * prompt actually sent to the provider.
+   * Use the snapshot accepted before provider work, so later tag edits or
+   * identical prompts compiled during generation cannot change attribution.
    */
   const attachIntentProvenance = async (
     value: GeneratedValue,
     prompt: string,
     exec: { agent?: { id?: string } },
+    record: PromptRecord,
   ): Promise<GeneratedValue> => {
     const sessionId = sessionIdOf(exec)
     if (sessionId === undefined) return value
     try {
-      const document = await intentService.document(sessionId)
-      const record = [...document.prompts].reverse().find(candidate => candidate.prompt === prompt)
-      if (record === undefined) return value
+      if (record.prompt !== prompt) throw new Error('Prompt provenance does not match the generated image.')
       await intentService.attachPromptImages(sessionId, record.revision, [String(value.attachment.attachmentId)])
       return {
         ...value,
         intent: {
           revision: record.revision,
           tagVersion: record.tagVersion,
-          tags: record.tags.map(tag => tag.label),
-          locked: record.tags.filter(tag => tag.locked).map(tag => tag.label),
+          tags: record.tags.filter(tag => record.tagIds.includes(tag.id)).map(tag => tag.label),
+          locked: record.tags.filter(tag => record.lockedTagIds.includes(tag.id)).map(tag => tag.label),
         },
       }
     } catch (error) {
@@ -594,8 +591,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
     output: imageOutput('Generated'),
     async execute(args, exec): Promise<GeneratedValue> {
+      const record = await intentService.validateGeneration(sessionIdOf(exec), args.prompt)
       const value = await generateSingle(args, exec)
-      return attachIntentProvenance(value, args.prompt, exec)
+      return attachIntentProvenance(value, args.prompt, exec, record)
     },
     presentResult: (_args, result) => imagePresentation(result),
   }))
@@ -649,6 +647,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     async execute(args, exec): Promise<BatchGeneratedValue> {
       if (args.prompts.length === 0) throw new Error('generate_images requires at least one prompt')
       if (args.prompts.length > 10) throw new Error(`generate_images accepts at most 10 prompts per call (got ${String(args.prompts.length)}); split larger batches into several calls`)
+      // Validate the whole batch before spending any provider calls. Keep the
+      // accepted snapshots even when an earlier item consumes scene tags.
+      const records = await Promise.all(args.prompts.map(prompt => intentService.validateGeneration(sessionIdOf(exec), prompt)))
       const images: BatchGeneratedValue['images'] = []
       const failures: BatchGeneratedValue['failures'] = []
       for (const [index, prompt] of args.prompts.entries()) {
@@ -668,7 +669,7 @@ export function apply(ctx: Context, config: Config = {}): void {
             ...(args.quality !== undefined ? { quality: args.quality } : {}),
             ...(args.workflow !== undefined ? { workflow: args.workflow } : {}),
           }, exec)
-          images.push({ ...await attachIntentProvenance(value, prompt, exec), prompt })
+          images.push({ ...await attachIntentProvenance(value, prompt, exec, records[index]!), prompt })
         } catch (error) {
           failures.push({ index, prompt, error: error instanceof Error ? error.message : String(error) })
         }
@@ -699,100 +700,104 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
     output: imageOutput('Edited'),
     async execute(rawArgs, exec): Promise<GeneratedValue> {
-      const args = cleanImageToolArgs(rawArgs)
-      const requestConfig = configForToolCall(current(), providerOverrideOf(args.provider), args.channel)
-      const active = resolveProvider(withProviderOverrides(requestConfig, providerOverrideOf(args.provider), args.model, 'edit'))
-      const canvasSelection = args.source === 'canvas_selection'
-      if (canvasSelection && (
-        args.source_attachment_id !== undefined
-        || Array.isArray(args.source_attachment_ids)
-        || args.source_path !== undefined
-        || Array.isArray(args.source_paths)
-      )) {
-        throw new Error('edit_image source=canvas_selection cannot be combined with source_attachment_id, source_attachment_ids, source_path, or source_paths; provide exactly one selector')
-      }
-      const sourceImages: ResolvedReferenceImage[] = canvasSelection
-        ? await resolveCanvasSelectionReferences({
-          mirror: canvasMirror,
-          attachments: ctx.attachments,
-          ...(exec.agent === undefined ? {} : { agent: exec.agent }),
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-        : await resolveReferenceImages({
-          ...(exec.agent === undefined ? {} : { agent: exec.agent }),
-          attachments: ctx.attachments,
-          ...(typeof args.source_attachment_id === 'string' ? { sourceAttachmentId: args.source_attachment_id } : {}),
-          ...(Array.isArray(args.source_attachment_ids) ? { sourceAttachmentIds: args.source_attachment_ids } : {}),
-          ...(typeof args.source_path === 'string' ? { sourcePath: args.source_path } : {}),
-          ...(Array.isArray(args.source_paths) ? { sourcePaths: args.source_paths } : {}),
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-
-      if (active.provider === 'mock') {
-        // Offline edit: redraw from the edit prompt so the loop stays testable.
-        const image = renderMockImage({ prompt: `edit: ${args.prompt}`, label: 'IntentCanvas mock edit' })
-        return saveGenerated(ctx, image, 'mock', active.model, `mock seed ${image.seed}`, current(), exec, knownWorkspaceRoots)
-      }
-      if (active.provider === 'comfyui') {
-        if (sourceImages.length > 1) {
-          throw new Error(`ComfyUI edit_image supports exactly one source image per call; this call resolved ${String(sourceImages.length)} images. Call edit_image again with source_attachment_id set to the single attachment ID of the image to edit.`)
+      const record = await intentService.validateGeneration(sessionIdOf(exec), rawArgs.prompt)
+      const edit = async (): Promise<GeneratedValue> => {
+        const args = cleanImageToolArgs(rawArgs)
+        const requestConfig = configForToolCall(current(), providerOverrideOf(args.provider), args.channel)
+        const active = resolveProvider(withProviderOverrides(requestConfig, providerOverrideOf(args.provider), args.model, 'edit'))
+        const canvasSelection = args.source === 'canvas_selection'
+        if (canvasSelection && (
+          args.source_attachment_id !== undefined
+          || Array.isArray(args.source_attachment_ids)
+          || args.source_path !== undefined
+          || Array.isArray(args.source_paths)
+        )) {
+          throw new Error('edit_image source=canvas_selection cannot be combined with source_attachment_id, source_attachment_ids, source_path, or source_paths; provide exactly one selector')
         }
-        const sourceImage = sourceImages[0]
-        if (sourceImage === undefined) throw new Error('edit_image requires a reference image')
-        const workflow = selectComfyUIWorkflow(active, args.workflow)
-        const generated = await editComfyUIImage({
-          baseURL: active.baseURL,
-          workflowJson: workflow.json,
-          prompt: mergeComfyUIPrompt(workflow.presetPrompt, args.prompt),
-          sourceImage: { data: sourceImage.data, mediaType: sourceImage.mediaType },
-          timeoutMs: active.timeoutMs,
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-        return saveGenerated(ctx, generated, active.provider, workflow.name, 'API workflow', current(), exec, knownWorkspaceRoots)
-      }
+        const sourceImages: ResolvedReferenceImage[] = canvasSelection
+          ? await resolveCanvasSelectionReferences({
+            mirror: canvasMirror,
+            attachments: ctx.attachments,
+            ...(exec.agent === undefined ? {} : { agent: exec.agent }),
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
+          : await resolveReferenceImages({
+            ...(exec.agent === undefined ? {} : { agent: exec.agent }),
+            attachments: ctx.attachments,
+            ...(typeof args.source_attachment_id === 'string' ? { sourceAttachmentId: args.source_attachment_id } : {}),
+            ...(Array.isArray(args.source_attachment_ids) ? { sourceAttachmentIds: args.source_attachment_ids } : {}),
+            ...(typeof args.source_path === 'string' ? { sourcePath: args.source_path } : {}),
+            ...(Array.isArray(args.source_paths) ? { sourcePaths: args.source_paths } : {}),
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
 
-      if (active.provider === 'chatgpt-sub' || active.provider === 'grok-sub' || active.provider === 'google-sub') {
-        if (sourceImages.length === 0) throw new Error('edit_image requires a reference image')
-        const subscriptionParams = subscriptionToolParameters(active.provider, { ...(args.size !== undefined ? { size: args.size } : {}), ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}) })
-        const generated = await generateSubscriptionImage({
-          manager: subscriptionManager,
-          provider: active.provider,
-          prompt: args.prompt,
-          sourceImages,
-          ...subscriptionParams,
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-        return saveGenerated(ctx, generated, active.provider, active.model, 'subscription edit', current(), exec, knownWorkspaceRoots)
-      }
+        if (active.provider === 'mock') {
+          // Offline edit: redraw from the edit prompt so the loop stays testable.
+          const image = renderMockImage({ prompt: `edit: ${args.prompt}`, label: 'IntentCanvas mock edit' })
+          return saveGenerated(ctx, image, 'mock', active.model, `mock seed ${image.seed}`, current(), exec, knownWorkspaceRoots)
+        }
+        if (active.provider === 'comfyui') {
+          if (sourceImages.length > 1) {
+            throw new Error(`ComfyUI edit_image supports exactly one source image per call; this call resolved ${String(sourceImages.length)} images. Call edit_image again with source_attachment_id set to the single attachment ID of the image to edit.`)
+          }
+          const sourceImage = sourceImages[0]
+          if (sourceImage === undefined) throw new Error('edit_image requires a reference image')
+          const workflow = selectComfyUIWorkflow(active, args.workflow)
+          const generated = await editComfyUIImage({
+            baseURL: active.baseURL,
+            workflowJson: workflow.json,
+            prompt: mergeComfyUIPrompt(workflow.presetPrompt, args.prompt),
+            sourceImage: { data: sourceImage.data, mediaType: sourceImage.mediaType },
+            timeoutMs: active.timeoutMs,
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
+          return saveGenerated(ctx, generated, active.provider, workflow.name, 'API workflow', current(), exec, knownWorkspaceRoots)
+        }
 
-      const credential = await requireApiKey(ctx, active.provider, 'edit_image', active.provider === 'openai-compat' ? resolveOpenAICompatChannel(requestConfig, args.channel).keyRef : undefined)
-      if (active.provider === 'google') {
-        const aspectRatio = (args.aspect_ratio ?? active.aspectRatio) as AspectRatio
-        const imageSize = (args.image_size ?? active.imageSize) as ImageSize
-        const generated = await editGoogleImage({ apiKey: credential, endpoint: active.endpoint, native: active.native, model: active.model, prompt: args.prompt, sourceImages, aspectRatio, imageSize, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
-        return saveGenerated(ctx, generated, active.provider, active.model, `${aspectRatio}, ${imageSize}`, current(), exec, knownWorkspaceRoots)
-      }
+        if (active.provider === 'chatgpt-sub' || active.provider === 'grok-sub' || active.provider === 'google-sub') {
+          if (sourceImages.length === 0) throw new Error('edit_image requires a reference image')
+          const subscriptionParams = subscriptionToolParameters(active.provider, { ...(args.size !== undefined ? { size: args.size } : {}), ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}) })
+          const generated = await generateSubscriptionImage({
+            manager: subscriptionManager,
+            provider: active.provider,
+            prompt: args.prompt,
+            sourceImages,
+            ...subscriptionParams,
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
+          return saveGenerated(ctx, generated, active.provider, active.model, 'subscription edit', current(), exec, knownWorkspaceRoots)
+        }
 
-      const size = args.size ?? active.imageSize
-      if (active.provider === 'openai' || active.provider === 'openai-compat' || active.provider === 'xai' || active.provider === 'zhipu') {
-        if (active.provider === 'openai') validateOfficialSize(active.model, size)
-        const quality = active.provider === 'openai-compat' ? compatRequestQuality(requestConfig, args.quality) : active.provider === 'openai' ? args.quality : undefined
-        if (active.provider === 'openai' && quality !== undefined && !officialQualityOptions(active.model).some(option => option.value === quality)) throw new Error('该 OpenAI 模型不支持所选生成质量')
-        const xaiExtraBody = active.provider === 'xai' ? xaiToolParameters({ ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}), ...(args.size !== undefined ? { size: args.size } : {}) }) : undefined
-        const generated = await editOpenAICompatibleImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, ...(active.provider === 'xai' ? {} : { size }), ...(quality === undefined ? {} : { quality }), maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, ...(active.provider === 'openai-compat' ? { editFormat: active.editFormat, editExtra: active.editExtra, editSizeMode: requestConfig.openaiCompatEditSizeMode ?? 'auto', editResponseFormat: 'auto' as const, onResponseFormatRetry: status => { ctx.logger.warn('intent-canvas: openai-compatible relay rejected response_format=b64_json (' + String(status) + '); retrying without it') } } : active.provider === 'xai' ? { editFormat: 'xaiJson' as const, ...(xaiExtraBody === undefined ? {} : { extraBody: xaiExtraBody }) } : {}) })
-        const value = await saveGenerated(ctx, generated, active.provider, active.model, active.provider === 'xai' ? (xaiExtraBody?.aspect_ratio ?? 'auto') : quality === undefined ? size : `${size}, quality=${quality}`, current(), exec, knownWorkspaceRoots)
-        return active.provider === 'openai-compat' ? { ...value, channel: resolveOpenAICompatChannel(requestConfig, args.channel).id } : value
-      }
-      if (active.provider === 'seedream') {
-        const generated = await editSeedreamImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, arkOptions: active.arkOptions })
+        const credential = await requireApiKey(ctx, active.provider, 'edit_image', active.provider === 'openai-compat' ? resolveOpenAICompatChannel(requestConfig, args.channel).keyRef : undefined)
+        if (active.provider === 'google') {
+          const aspectRatio = (args.aspect_ratio ?? active.aspectRatio) as AspectRatio
+          const imageSize = (args.image_size ?? active.imageSize) as ImageSize
+          const generated = await editGoogleImage({ apiKey: credential, endpoint: active.endpoint, native: active.native, model: active.model, prompt: args.prompt, sourceImages, aspectRatio, imageSize, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
+          return saveGenerated(ctx, generated, active.provider, active.model, `${aspectRatio}, ${imageSize}`, current(), exec, knownWorkspaceRoots)
+        }
+
+        const size = args.size ?? active.imageSize
+        if (active.provider === 'openai' || active.provider === 'openai-compat' || active.provider === 'xai' || active.provider === 'zhipu') {
+          if (active.provider === 'openai') validateOfficialSize(active.model, size)
+          const quality = active.provider === 'openai-compat' ? compatRequestQuality(requestConfig, args.quality) : active.provider === 'openai' ? args.quality : undefined
+          if (active.provider === 'openai' && quality !== undefined && !officialQualityOptions(active.model).some(option => option.value === quality)) throw new Error('该 OpenAI 模型不支持所选生成质量')
+          const xaiExtraBody = active.provider === 'xai' ? xaiToolParameters({ ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}), ...(args.size !== undefined ? { size: args.size } : {}) }) : undefined
+          const generated = await editOpenAICompatibleImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, ...(active.provider === 'xai' ? {} : { size }), ...(quality === undefined ? {} : { quality }), maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, ...(active.provider === 'openai-compat' ? { editFormat: active.editFormat, editExtra: active.editExtra, editSizeMode: requestConfig.openaiCompatEditSizeMode ?? 'auto', editResponseFormat: 'auto' as const, onResponseFormatRetry: status => { ctx.logger.warn('intent-canvas: openai-compatible relay rejected response_format=b64_json (' + String(status) + '); retrying without it') } } : active.provider === 'xai' ? { editFormat: 'xaiJson' as const, ...(xaiExtraBody === undefined ? {} : { extraBody: xaiExtraBody }) } : {}) })
+          const value = await saveGenerated(ctx, generated, active.provider, active.model, active.provider === 'xai' ? (xaiExtraBody?.aspect_ratio ?? 'auto') : quality === undefined ? size : `${size}, quality=${quality}`, current(), exec, knownWorkspaceRoots)
+          return active.provider === 'openai-compat' ? { ...value, channel: resolveOpenAICompatChannel(requestConfig, args.channel).id } : value
+        }
+        if (active.provider === 'seedream') {
+          const generated = await editSeedreamImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, arkOptions: active.arkOptions })
+          return saveGenerated(ctx, generated, active.provider, active.model, size, current(), exec, knownWorkspaceRoots)
+        }
+        const generated = await editDashScopeImage({ apiKey: credential, endpoint: active.endpoint, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
         return saveGenerated(ctx, generated, active.provider, active.model, size, current(), exec, knownWorkspaceRoots)
       }
-      const generated = await editDashScopeImage({ apiKey: credential, endpoint: active.endpoint, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
-      return saveGenerated(ctx, generated, active.provider, active.model, size, current(), exec, knownWorkspaceRoots)
+      return attachIntentProvenance(await edit(), rawArgs.prompt, exec, record)
     },
     presentResult: (_args, result) => imagePresentation(result),
   }))

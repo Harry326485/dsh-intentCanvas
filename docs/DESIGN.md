@@ -116,7 +116,7 @@ no layout fight with host controls.
 
 - Collapsed by default: one line with tag count, style count, and lock count.
 - Expanded: category groups, chips with lock/edit/delete, an add form, and an
-  optional final-prompt view.
+  optional tag compilation preview (without the per-turn request).
 - Chrome uses only `--dsw-alias-*` theme tokens; no literal colors, so light and
   dark both work.
 - The panel polls the Host (2.5 s expanded, 8 s collapsed) because the agent
@@ -172,8 +172,10 @@ for a hand-written prompt.
 - No tag **merge** UI: duplicates are refused instead, which is cheaper and
   keeps the document honest.
 - No cross-session tag library: the product promise is per-session isolation.
-- No automatic tag expiry: scene tags are expected to be edited or removed by
-  the agent, not by a timer.
+- Scene tags expire on successful generation, not on a timer: unchanged,
+  unlocked scene tags from the accepted snapshot are removed; failures retain
+  them for retry, locked tags persist, and edits made in flight survive. Scene
+  categories temporarily override unlocked style defaults for one picture.
 - No LLM-based tag extraction on the Host: `extractTags` is a deterministic
   lexicon so results are reproducible; the model is expected to refine tags
   through the tool.

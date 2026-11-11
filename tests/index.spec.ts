@@ -4,6 +4,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apply } from '../src/index.js'
+import { IntentService } from '../src/intent/service.js'
 import { THUMB_ROUTE, VAULT_DELETE_ROUTE, VAULT_REFS_ROUTE, ZIP_ROUTE } from '../src/shared.js'
 import { createImageResultDefinition } from '../src/client/image-result-node.js'
 
@@ -35,6 +36,9 @@ function execWithUserImages(...ids: string[]): never {
 }
 
 function harnessContext(options: { webServer?: boolean } = {}): { ctx: Context; tools: ToolDefinition[]; installSection: ReturnType<typeof vi.fn> } {
+  // Provider protocol tests isolate admission; real admission is exercised in
+  // intent/generation.spec.ts using registered tools and the real service.
+  vi.spyOn(IntentService.prototype, 'validateGeneration').mockResolvedValue({} as never)
   const tools: ToolDefinition[] = []
   const installSection = vi.fn()
   const hasWebServer = options.webServer ?? true
@@ -68,6 +72,8 @@ function toolByName(tools: ToolDefinition[], name: string): ToolDefinition {
   if (tool === undefined) throw new Error(`missing tool ${name}`)
   return tool
 }
+
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('image tool registration', () => {
   it('routes native Google generation, batch generation and edits through the configured protocol', async () => {

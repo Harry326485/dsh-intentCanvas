@@ -14,6 +14,7 @@ export const INTENT_RULES = [
   'Never write the final prompt from scratch: the compiler is what keeps locked and durable style tags from being dropped between turns.',
   'Locked tags are hard constraints. You may not edit, remove, or unlock them; ask the user to unlock in the tag panel when a change is genuinely needed.',
   'For a series of pictures with one visual identity, keep style-scope tags stable and vary only subject/scene tags.',
+  'Unlocked scene tags apply to one successful generation, then clear. They override unlocked style defaults in the same category for that picture. Re-add any scene requirements needed for the next picture. Locked tags persist regardless of scope; ask the user to unlock conflicting tags.',
   'Keep replies short: say what changed in the tags, not how prompt engineering works.',
 ].join('\n')
 

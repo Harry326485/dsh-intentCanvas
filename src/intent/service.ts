@@ -20,7 +20,7 @@ import {
   type TagConflict,
   type TagDraft,
 } from './model.js'
-import { IntentStore, appendPrompt } from './store.js'
+import { IntentStore, appendPrompt, appendChange } from './store.js'
 import { applyMutation, extractTags, type IntentMutation, type MutationResult } from './operations.js'
 import { decideClarification, type ClarifyDecision } from './guidance.js'
 
@@ -83,12 +83,7 @@ export class IntentService {
       tags: document.tags,
       prompts: document.prompts,
       nextRevision: document.nextRevision,
-      preview: compilePrompt({
-        tags: document.tags,
-        request: '',
-        tagVersion: document.version,
-        revision: document.nextRevision,
-      }).prompt,
+      preview: this.preview(document),
     }
   }
 
@@ -134,12 +129,16 @@ export class IntentService {
       tags: document.tags,
       prompts: document.prompts,
       nextRevision: document.nextRevision,
-      preview: compilePrompt({
-        tags: document.tags,
-        request: '',
-        tagVersion: document.version,
-        revision: document.nextRevision,
-      }).prompt,
+      preview: this.preview(document),
+    }
+  }
+
+  /** Keep the panel usable so the user can resolve conflicting tags. */
+  private preview(document: IntentDocument): string {
+    try {
+      return compilePrompt({ tags: document.tags, request: '', tagVersion: document.version, revision: document.nextRevision }).prompt
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
     }
   }
 
@@ -196,15 +195,37 @@ export class IntentService {
     return { compiled, record, document }
   }
 
+  /** Fail before provider work when a prompt is missing, altered or stale. */
+  async validateGeneration(sessionId: string | undefined, prompt: string): Promise<PromptRecord> {
+    if (sessionId === undefined) throw new Error('IntentCanvas needs a session. Call compile_intent_prompt before generating.')
+    const document = await this.document(sessionId)
+    const record = [...document.prompts].reverse().find(candidate => candidate.prompt === prompt && candidate.tagVersion === document.version)
+    if (record === undefined) throw new Error('Prompt is uncompiled, changed or stale. Call compile_intent_prompt again and pass its prompt unchanged.')
+    const checked = compilePrompt({ tags: document.tags, request: record.request, tagVersion: document.version, revision: record.revision })
+    if (checked.prompt !== prompt) throw new Error('Intent tags changed. Call compile_intent_prompt again.')
+    return record
+  }
+
   /** Record which attachments a prompt revision produced. */
   async attachPromptImages(sessionId: string, revision: number, attachmentIds: readonly string[]): Promise<void> {
     if (attachmentIds.length === 0) return
-    const document = await this.store.update(sessionId, current => ({
-      ...current,
-      prompts: current.prompts.map(record => record.revision === revision
-        ? { ...record, attachmentIds: [...new Set([...(record.attachmentIds ?? []), ...attachmentIds])] }
-        : record),
-    }))
+    const document = await this.store.update(sessionId, current => {
+      const record = current.prompts.find(candidate => candidate.revision === revision)
+      if (record === undefined || attachmentIds.length === 0) return current
+      const consumed = record.tags.filter(tag => tag.scope === 'scene' && !tag.locked && record.tagIds.includes(tag.id))
+      // Do not remove a tag the user changed while generation was in flight.
+      const tags = current.tags.filter(tag => !consumed.some(old => JSON.stringify(old) === JSON.stringify(tag)))
+      return {
+        ...current,
+        tags,
+        version: current.version + (tags.length === current.tags.length ? 0 : 1),
+        changes: consumed.filter(old => !tags.some(tag => tag.id === old.id)).reduce((changes, tag) =>
+          appendChange({ ...current, changes }, { action: 'remove', tagId: tag.id, label: tag.label, at: this.now() }), current.changes),
+        prompts: current.prompts.map(candidate => candidate.revision === revision
+          ? { ...candidate, attachmentIds: [...new Set([...(candidate.attachmentIds ?? []), ...attachmentIds])] }
+          : candidate),
+      }
+    })
     this.cache.set(sessionId, document)
   }
 

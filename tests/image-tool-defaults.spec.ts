@@ -1,9 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../src/index.js'
+import { IntentService } from '../src/intent/service.js'
 import { SubscriptionManager } from '../src/subscription.js'
 
 function harness() {
+  // Admission has separate integration coverage; these tests inspect providers.
+  vi.spyOn(IntentService.prototype, 'validateGeneration').mockResolvedValue({} as never)
   const tools: any[] = []
   const contexts: Array<{ name: string; text: () => string }> = []
   const promptDisposers: Array<() => void> = []

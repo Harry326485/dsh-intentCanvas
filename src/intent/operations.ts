@@ -62,8 +62,8 @@ export function applyMutation(
     case 'add': return addTag(document, mutation.draft, mutation.origin ?? 'user', { now, id: newId })
     case 'update': return updateTag(document, mutation.tagId, mutation.patch, { now, force: options.force === true })
     case 'remove': return removeTag(document, mutation.tagId, { now, force: options.force === true })
-    case 'setLocked': return setLocked(document, mutation.tagId, mutation.locked, { now })
-    case 'replaceAll': return replaceAll(document, mutation.tags, { now })
+    case 'setLocked': return setLocked(document, mutation.tagId, mutation.locked, { now, force: options.force === true })
+    case 'replaceAll': return replaceAll(document, mutation.tags, { now, force: options.force === true })
   }
 }
 
@@ -146,10 +146,13 @@ function removeTag(document: IntentDocument, tagId: string, options: { now: numb
   }
 }
 
-function setLocked(document: IntentDocument, tagId: string, locked: boolean, options: { now: number }): MutationResult {
+function setLocked(document: IntentDocument, tagId: string, locked: boolean, options: { now: number; force: boolean }): MutationResult {
   const existing = document.tags.find(tag => tag.id === tagId)
   if (existing === undefined) return { document, changed: false, reason: 'No such tag.' }
   if (existing.locked === locked) return { document, changed: false, reason: 'Lock state already matches.', tagId }
+  if (existing.locked && !locked && !options.force) {
+    return { document, changed: false, reason: `Tag "${existing.label}" is locked. The user must unlock it in the tag panel.` }
+  }
   return {
     document: bump(document, {
       tags: document.tags.map(tag => tag.id === tagId ? { ...tag, locked, updatedAt: options.now } : tag),
@@ -166,7 +169,17 @@ function setLocked(document: IntentDocument, tagId: string, locked: boolean, opt
 }
 
 /** Replace the whole tag list (used by the panel's bulk edit and by imports). */
-function replaceAll(document: IntentDocument, tags: IntentTag[], options: { now: number }): MutationResult {
+function replaceAll(document: IntentDocument, tags: IntentTag[], options: { now: number; force: boolean }): MutationResult {
+  if (!options.force) {
+    for (const locked of document.tags.filter(tag => tag.locked)) {
+      const replacement = tags.find(tag => tag.id === locked.id)
+      if (replacement === undefined || !replacement.locked || replacement.label !== locked.label
+        || replacement.phrase !== locked.phrase || replacement.category !== locked.category
+        || replacement.scope !== locked.scope || replacement.priority !== locked.priority) {
+        return { document, changed: false, reason: `Tag "${locked.label}" is locked. The user must unlock it first.` }
+      }
+    }
+  }
   if (tags.length > TAG_LIMITS.maxTags) {
     return { document, changed: false, reason: `A session holds at most ${TAG_LIMITS.maxTags} intent tags.` }
   }

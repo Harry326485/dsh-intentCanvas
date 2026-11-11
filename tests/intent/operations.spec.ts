@@ -99,6 +99,21 @@ describe('update and remove', () => {
 })
 
 describe('lock state', () => {
+  it('refuses unlocking or bulk replacement of locked decisions without user authority', () => {
+    const added = applyMutation(emptyDocument(), { kind: 'add', draft: { label: '水彩', locked: true } }, { id: ids() })
+    const tagId = added.tagId!
+    for (const result of [
+      applyMutation(added.document, { kind: 'setLocked', tagId, locked: false }),
+      applyMutation(added.document, { kind: 'replaceAll', tags: [] }),
+      applyMutation(added.document, { kind: 'replaceAll', tags: [{ ...added.document.tags[0]!, phrase: 'oil' }] }),
+    ]) {
+      expect(result.changed).toBe(false)
+      expect(result.document).toEqual(added.document)
+    }
+    const unlocked = applyMutation(added.document, { kind: 'setLocked', tagId, locked: false }, { force: true })
+    expect(unlocked.document.tags[0]?.locked).toBe(false)
+    expect(unlocked.document.changes.at(-1)?.action).toBe('unlock')
+  })
   it('is a no-op when the state already matches', () => {
     const added = applyMutation(emptyDocument(), { kind: 'add', draft: { label: '水彩' } }, { id: ids() })
     const result = applyMutation(added.document, { kind: 'setLocked', tagId: added.tagId ?? '', locked: false })

@@ -52,6 +52,50 @@ describe('compile and record', () => {
 })
 
 describe('multi-turn series generation', () => {
+  it('uses temporary lighting for one picture and restores the durable default', async () => {
+    const { service } = await freshService()
+    await service.mutate('s1', { kind: 'add', draft: { label: '柔和光线', phrase: 'soft lighting', category: 'lighting' } })
+    await service.mutate('s1', { kind: 'add', draft: { label: '月夜', phrase: 'moonlight', category: 'lighting', scope: 'scene' } })
+    const night = await service.compile('s1', 'a fox')
+    expect(night.compiled.prompt).toContain('moonlight')
+    expect(night.compiled.prompt).not.toContain('soft lighting')
+    expect(night.compiled.tagIds).toEqual(['tag-2'])
+    // Compilation and an empty result must not expire scene constraints.
+    await service.attachPromptImages('s1', night.record.revision, [])
+    expect((await service.snapshot('s1')).tags).toHaveLength(2)
+    await service.attachPromptImages('s1', night.record.revision, ['night-image'])
+    const next = await service.compile('s1', 'an owl')
+    expect(next.compiled.prompt).toContain('soft lighting')
+    expect(next.compiled.prompt).not.toContain('moonlight')
+    expect((await service.snapshot('s1')).prompts[0]?.prompt).toContain('moonlight')
+  })
+
+  it('does not delete a scene tag edited while generation is in flight', async () => {
+    const { service } = await freshService()
+    await service.mutate('s1', { kind: 'add', draft: { label: '狐狸', phrase: 'fox', scope: 'scene' } })
+    const first = await service.compile('s1', 'first')
+    await service.mutate('s1', { kind: 'update', tagId: 'tag-1', patch: { label: '猫头鹰', phrase: 'owl' } })
+    await service.attachPromptImages('s1', first.record.revision, ['fox-image'])
+    expect((await service.snapshot('s1')).tags[0]?.phrase).toBe('owl')
+  })
+
+  it('keeps locked scene tags after success', async () => {
+    const { service } = await freshService()
+    await service.mutate('s1', { kind: 'add', draft: { label: '狐狸', scope: 'scene', locked: true } })
+    const first = await service.compile('s1', 'first')
+    await service.attachPromptImages('s1', first.record.revision, ['fox-image'])
+    expect((await service.snapshot('s1')).tags).toHaveLength(1)
+  })
+
+  it('blocks temporary overrides of locked defaults while leaving the panel readable', async () => {
+    const { service } = await freshService()
+    await service.mutate('s1', { kind: 'add', draft: { label: '柔和光线', category: 'lighting', locked: true } })
+    await service.mutate('s1', { kind: 'add', draft: { label: '月夜', category: 'lighting', scope: 'scene' } })
+    await expect(service.compile('s1', 'a fox')).rejects.toThrow('locked')
+    expect((await service.snapshot('s1')).tags).toHaveLength(2)
+    expect((await service.snapshot('s1')).preview).toContain('conflicts')
+    expect(service.cachedSnapshot('s1')?.tags).toHaveLength(2)
+  })
   it('keeps the style identity across different subjects', async () => {
     const { service } = await freshService()
     await service.mutate('s1', { kind: 'add', draft: { label: '水彩', phrase: 'watercolor painting', category: 'style' } })

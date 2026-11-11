@@ -40,7 +40,8 @@ export async function serveIntent(
       if (body === undefined) return json(res, 400, { error: 'invalid-json' })
       const mutation = parseMutation(body)
       if (mutation === undefined) return json(res, 400, { error: 'invalid-mutation' })
-      const force = isRecord(body) && body.force === true
+      const force = (mutation.kind === 'setLocked' && !mutation.locked)
+        || (isRecord(body) && body.force === true)
       const { result, document } = await deps.service.mutate(sessionId, mutation, { force })
       return json(res, 200, {
         changed: result.changed,

@@ -24,7 +24,7 @@ export type TagCategory = typeof TAG_CATEGORIES[number]
 /**
  * Scope separates durable style constraints from this-round scene needs:
  * - `style`  survives across generations and defines the series identity.
- * - `scene`  describes the current picture and is expected to change.
+ * - `scene` is consumed after successful generation unless locked.
  */
 export const TAG_SCOPES = ['style', 'scene'] as const
 export type TagScope = typeof TAG_SCOPES[number]
@@ -255,9 +255,10 @@ export function orderTags(tags: readonly IntentTag[]): IntentTag[] {
 /**
  * Compile a structured prompt from the tag document plus this round's request.
  *
- * Every active tag enters the prompt: locked tags are emitted as a mandatory
+ * Every effective tag enters the prompt: locked tags are emitted as a mandatory
  * block the model is told not to drop, style-scope tags as the series identity,
- * and scene-scope tags as the current subject. The user's own wording closes
+ * and scene-scope tags temporarily override unlocked defaults in their category.
+ * The user's own wording closes
  * the prompt so their latest intent is never buried under stored constraints.
  */
 export function compilePrompt(input: {
@@ -269,9 +270,19 @@ export function compilePrompt(input: {
   const request = normalizeText(input.request)
   const ordered = orderTags(input.tags)
   const locked = ordered.filter(tag => tag.locked)
-  const styleTags = ordered.filter(tag => !tag.locked && tag.scope === 'style')
   const sceneTags = ordered.filter(tag => !tag.locked && tag.scope === 'scene')
-  const warnings: string[] = []
+  const conflicts = detectConflicts({ tags: input.tags, request })
+  const blocked = conflicts.filter(conflict => conflict.severity === 'block')
+  for (const tag of sceneTags) {
+    if (locked.some(frozen => frozen.category === tag.category && frozen.phrase !== tag.phrase)) {
+      throw new Error(`The temporary tag "${tag.label}" conflicts with a locked ${tag.category} tag. Unlock it in the tag panel first.`)
+    }
+  }
+  if (blocked.length > 0) throw new Error(blocked.map(conflict => conflict.message).join(' '))
+  const overridden = new Set(sceneTags.map(tag => tag.category))
+  const styleTags = ordered.filter(tag => !tag.locked && tag.scope === 'style' && !overridden.has(tag.category))
+  const effective = [...locked, ...styleTags, ...sceneTags]
+  const warnings: string[] = conflicts.map(conflict => conflict.message)
 
   const parts: string[] = []
   if (locked.length > 0) {
@@ -285,7 +296,7 @@ export function compilePrompt(input: {
   }
   if (request.length > 0) parts.push(`[User request]\n${request}`)
 
-  const emitting = ordered.filter(tag => tag.phrase.length > 0)
+  const emitting = effective.filter(tag => tag.phrase.length > 0)
   if (emitting.length === 0 && request.length === 0) warnings.push('No intent tags and no request: the prompt is empty.')
 
   return {

@@ -80,12 +80,26 @@ user speaks plainly
 | Field | Values |
 |---|---|
 | category | style, color, lighting, composition, subject, scene, mood, medium, detail |
-| scope | `style` (durable series identity) · `scene` (this picture) |
+| scope | `style` (durable series identity) · `scene` (one successful picture; retained if locked) |
 | priority | high, normal, low |
 | locked | hard constraint; the agent may not edit, remove, or unlock it |
 
 Compiled prompts are ordered: locked → style → scene → the user's own words, so
 their latest intent is never buried under stored constraints.
+
+An unlocked scene tag temporarily overrides unlocked style defaults in its
+category (for example, moonlight for one picture instead of soft lighting).
+After a successful image or edit, unchanged unlocked scene tags are removed;
+failed calls retain them for retry. The next picture uses the style defaults
+again. Locked tags persist until the user unlocks them in the panel. Re-add
+scene details needed for a later picture; changing a subject should not keep
+the previous subject implicitly.
+
+Conversation generation, batch generation and editing validate the exact
+compiled prompt and current tag version before provider work. Missing,
+altered, stale or blocked prompts require compilation again. An accepted batch
+uses the snapshots validated before its first provider call. Locking protects
+tag state; it does not guarantee that the image model draws every constraint.
 
 ## Clarification
 
@@ -102,7 +116,8 @@ Locked tags count as settled identity and never generate a question.
 
 The tag board sits in the composer dock: collapsed to one summary line, expands
 to category groups with lock / edit / delete per tag, an add form, and an
-optional view of the final prompt. It reads the same Host document the agent
+optional tag compilation preview (without the turn's request). Prompt history
+records the full request and prompt for each revision. It reads the same Host document the agent
 writes, so conversation, panel, and gallery always agree.
 
 ## Providers
