@@ -1,0 +1,31 @@
+{
+  "round": 1,
+  "name": "fox",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "request": "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+  "matchedPhrases": [
+    "watercolor painting with visible paper texture",
+    "low-saturation warm color palette",
+    "soft diffused daylight",
+    "no text, no letters, no captions, no watermark",
+    "one fox",
+    "at the entrance to a forest"
+  ],
+  "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+  "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; soft diffused daylight; no text, no letters, no captions, no watermark; one fox; at the entrance to a forest.\n\n儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+  "condition": "no-plugin-matched-current",
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T03:14:14.579Z",
+  "seed": "not specified",
+  "size": "provider default",
+  "plugin": false,
+  "taskId": "78838198-78fc-4546-a675-460ecfa27ede",
+  "apiStatus": "SUCCEED",
+  "pollCount": 5,
+  "lastPolledAt": "2026-11-11T03:14:36.957Z",
+  "image": "round-1-fox.png",
+  "sha256": "39a6a6ccd66018afc5e141c2f738aaf99827b6c7ece93ac524a665ff4d8a88b4",
+  "bytes": 2003566,
+  "completedAt": "2026-11-11T03:14:37.187Z",
+  "elapsedSeconds": 22.608
+}

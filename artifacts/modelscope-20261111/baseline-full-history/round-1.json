@@ -1,0 +1,25 @@
+{
+  "round": 1,
+  "name": "fox",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "request": "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+  "history": [
+    "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。"
+  ],
+  "prompt": "下面是按时间排列的用户需求。请根据截至本轮的有效需求生成一张当前图片：保留尚未修改的要求，按最新要求处理发生的变化。只生成当前这一张图，不拼图、不添加说明文字。\n\n第 1 轮用户需求：儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+  "condition": "no-plugin-full-user-history",
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T03:07:02.409Z",
+  "seed": "not specified",
+  "size": "provider default",
+  "plugin": false,
+  "taskId": "1e95fd59-bf79-45db-8a8d-b03d975306a7",
+  "apiStatus": "SUCCEED",
+  "pollCount": 11,
+  "lastPolledAt": "2026-11-11T03:07:55.979Z",
+  "image": "round-1-fox.png",
+  "sha256": "7aff05e356d36001a7a401baa313c46550ada23ceadbc477ddb635a126ace0c6",
+  "bytes": 2004230,
+  "completedAt": "2026-11-11T03:07:56.179Z",
+  "elapsedSeconds": 53.77
+}

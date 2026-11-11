@@ -1,0 +1,31 @@
+{
+  "round": 3,
+  "name": "owl-moonlight",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "request": "同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+  "matchedPhrases": [
+    "watercolor painting with visible paper texture",
+    "low-saturation warm color palette",
+    "no text, no letters, no captions, no watermark",
+    "moonlit night lighting, not daylight",
+    "one owl",
+    "perched on a tree branch"
+  ],
+  "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+  "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; no text, no letters, no captions, no watermark; moonlit night lighting, not daylight; one owl; perched on a tree branch.\n\n同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+  "condition": "no-plugin-matched-current",
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T03:14:49.193Z",
+  "seed": "not specified",
+  "size": "provider default",
+  "plugin": false,
+  "taskId": "73e3c2da-247f-4b2f-9c5b-29969fc136d3",
+  "apiStatus": "SUCCEED",
+  "pollCount": 3,
+  "lastPolledAt": "2026-11-11T03:15:00.844Z",
+  "image": "round-3-owl-moonlight.png",
+  "sha256": "6854b3b6bd753e0c3d88ee79bbb6f1e329b2f105b3150833b984bc84dceba4f0",
+  "bytes": 2066388,
+  "completedAt": "2026-11-11T03:15:01.056Z",
+  "elapsedSeconds": 11.863
+}

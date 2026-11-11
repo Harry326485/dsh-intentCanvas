@@ -146,7 +146,7 @@ Set the default provider in Settings → Plugins → IntentCanvas, or in
 ```bash
 pnpm install
 pnpm run typecheck
-pnpm test            # vitest: 72 files, 1010 tests
+pnpm test            # vitest: 73 files, 1024 tests
 pnpm run build       # tsc + tsdown, then scripts/check-bundle.mjs
 ```
 
@@ -159,6 +159,18 @@ keyed by a SHA-256 prefix of the session id.
   locking rules, the provenance model, and the deliberate non-goals.
 - [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — what was actually observed,
   including the two bugs found and fixed during the live run.
+- [`docs/FIX_VERIFICATION.zh.md`](docs/FIX_VERIFICATION.zh.md) — constraint
+  enforcement and one-image tag lifecycle fixes, with regression results.
+- [`docs/MIDTERM_STUDY_KIT.zh.md`](docs/MIDTERM_STUDY_KIT.zh.md) — interview,
+  pilot study, task cards, and midterm presentation guidance (Chinese).
+- [`docs/LIVE_MODELSCOPE_TEST.zh.md`](docs/LIVE_MODELSCOPE_TEST.zh.md) — four-round
+  real-image technical test using Qwen-Image-2.1-Turbo, with prompts and images.
+- [`docs/BASELINE_COMPARISON.zh.md`](docs/BASELINE_COMPARISON.zh.md) — two no-plugin
+  controls and their limitations; matched plain text showed no clear visual
+  disadvantage in this exploratory run.
+- [`artifacts/modelscope-20261111/`](artifacts/modelscope-20261111/) — twelve
+  original images, comparison boards, exact prompts, and machine-readable results.
+  These are scripted technical observations, not a user study or GUI validation.
 - [`docs/providers.md`](docs/providers.md) · [`docs/providers.en.md`](docs/providers.en.md)
   — per-provider models, endpoints, and advanced fields.
 - [`skills/intent-canvas/SKILL.md`](skills/intent-canvas/SKILL.md) — install,

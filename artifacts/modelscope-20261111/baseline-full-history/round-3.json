@@ -1,0 +1,27 @@
+{
+  "round": 3,
+  "name": "owl-moonlight",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "request": "同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+  "history": [
+    "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+    "下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+    "同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。"
+  ],
+  "prompt": "下面是按时间排列的用户需求。请根据截至本轮的有效需求生成一张当前图片：保留尚未修改的要求，按最新要求处理发生的变化。只生成当前这一张图，不拼图、不添加说明文字。\n\n第 1 轮用户需求：儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。\n\n第 2 轮用户需求：下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。\n\n第 3 轮用户需求：同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+  "condition": "no-plugin-full-user-history",
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T03:08:18.487Z",
+  "seed": "not specified",
+  "size": "provider default",
+  "plugin": false,
+  "taskId": "139d1e1e-09cb-471c-94b9-4be5ea1ca6fa",
+  "apiStatus": "SUCCEED",
+  "pollCount": 5,
+  "lastPolledAt": "2026-11-11T03:08:40.556Z",
+  "image": "round-3-owl-moonlight.png",
+  "sha256": "7a11bb678d35b1b3a2397b800d74bd37eca464e7670d75daa3db5dbc387cde14",
+  "bytes": 1708596,
+  "completedAt": "2026-11-11T03:08:40.722Z",
+  "elapsedSeconds": 22.235
+}

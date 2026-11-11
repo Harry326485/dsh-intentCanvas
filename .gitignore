@@ -17,6 +17,8 @@ test-results/
 # root so it cannot swallow the skills/intent-canvas/ source directory.
 /intent-canvas/
 .smoke-home/
+/artifacts/modelscope-*/checks-home/
+/artifacts/modelscope-*/isolated-home/
 
 # Local environment and credentials — never commit these
 .env

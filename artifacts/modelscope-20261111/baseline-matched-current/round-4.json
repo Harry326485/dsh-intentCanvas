@@ -1,0 +1,31 @@
+{
+  "round": 4,
+  "name": "rabbit-restored",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "request": "最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。",
+  "matchedPhrases": [
+    "watercolor painting with visible paper texture",
+    "low-saturation warm color palette",
+    "soft diffused daylight",
+    "no text, no letters, no captions, no watermark",
+    "one rabbit, with no owl in the picture",
+    "next to mushrooms"
+  ],
+  "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+  "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; soft diffused daylight; no text, no letters, no captions, no watermark; one rabbit, with no owl in the picture; next to mushrooms.\n\n最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。",
+  "condition": "no-plugin-matched-current",
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T03:15:01.058Z",
+  "seed": "not specified",
+  "size": "provider default",
+  "plugin": false,
+  "taskId": "034c245d-1150-40e7-bcc0-389ad3fea752",
+  "apiStatus": "SUCCEED",
+  "pollCount": 5,
+  "lastPolledAt": "2026-11-11T03:15:23.606Z",
+  "image": "round-4-rabbit-restored.png",
+  "sha256": "b959e9e088ba4dfd5740f359001395f9a81827a31f3e6fbbdadbe7b0e211fa73",
+  "bytes": 1710390,
+  "completedAt": "2026-11-11T03:15:23.798Z",
+  "elapsedSeconds": 22.74
+}

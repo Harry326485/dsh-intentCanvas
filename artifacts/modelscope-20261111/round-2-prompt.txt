@@ -1,0 +1,14 @@
+[Mandatory constraints — keep all of them]
+- watercolor painting with visible paper texture
+- low-saturation warm color palette
+
+[Consistent visual identity]
+- soft diffused daylight
+- no text, no letters, no captions, no watermark
+
+[This image]
+- one owl, with no fox in the picture
+- beside a river
+
+[User request]
+下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。

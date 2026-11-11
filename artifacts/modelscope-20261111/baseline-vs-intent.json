@@ -1,0 +1,167 @@
+{
+  "conditions": {
+    "no-plugin-full-user-history": {
+      "succeeded": 4,
+      "elapsed_sum": 120.711,
+      "elapsed_mean": 30.178
+    },
+    "no-plugin-matched-current": {
+      "succeeded": 4,
+      "elapsed_sum": 69.212,
+      "elapsed_mean": 17.303
+    },
+    "intent-service-compiled": {
+      "succeeded": 4,
+      "elapsed_sum": 68.693,
+      "elapsed_mean": 17.173
+    }
+  },
+  "scope": "One exploratory sequential sample per task per condition; full raw Chinese history vs oracle active matched English phrases flattened vs structured IntentService output; no GUI, chat LLM, users, randomization, fixed seed, or causal attribution",
+  "verified_images": 12,
+  "rows": [
+    {
+      "condition": "no-plugin-full-user-history",
+      "round": 1,
+      "status": "SUCCEED",
+      "elapsed_seconds": 53.77,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 140,
+      "prompt_utf8_bytes": 410,
+      "image": "baseline-full-history/round-1-fox.png",
+      "sha256": "7aff05e356d36001a7a401baa313c46550ada23ceadbc477ddb635a126ace0c6"
+    },
+    {
+      "condition": "no-plugin-full-user-history",
+      "round": 2,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.302,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 188,
+      "prompt_utf8_bytes": 544,
+      "image": "baseline-full-history/round-2-owl-river.png",
+      "sha256": "e75c4cba98922b51d487acb18a9353d6ea6838c749e3149c74ce09738e23e219"
+    },
+    {
+      "condition": "no-plugin-full-user-history",
+      "round": 3,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.235,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 244,
+      "prompt_utf8_bytes": 702,
+      "image": "baseline-full-history/round-3-owl-moonlight.png",
+      "sha256": "7a11bb678d35b1b3a2397b800d74bd37eca464e7670d75daa3db5dbc387cde14"
+    },
+    {
+      "condition": "no-plugin-full-user-history",
+      "round": 4,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.404,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 314,
+      "prompt_utf8_bytes": 902,
+      "image": "baseline-full-history/round-4-rabbit-restored.png",
+      "sha256": "72402daae69161fb94a213eeec6cab849207249620d29716034241508eb3530b"
+    },
+    {
+      "condition": "no-plugin-matched-current",
+      "round": 1,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.608,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 242,
+      "prompt_utf8_bytes": 338,
+      "image": "baseline-matched-current/round-1-fox.png",
+      "sha256": "39a6a6ccd66018afc5e141c2f738aaf99827b6c7ece93ac524a665ff4d8a88b4"
+    },
+    {
+      "condition": "no-plugin-matched-current",
+      "round": 2,
+      "status": "SUCCEED",
+      "elapsed_seconds": 12.001,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 245,
+      "prompt_utf8_bytes": 317,
+      "image": "baseline-matched-current/round-2-owl-river.png",
+      "sha256": "92f45e026e37cff6cc3678b3fbd696292e9f2cb10d1ae1e2b35d1356a3205f07"
+    },
+    {
+      "condition": "no-plugin-matched-current",
+      "round": 3,
+      "status": "SUCCEED",
+      "elapsed_seconds": 11.863,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 249,
+      "prompt_utf8_bytes": 337,
+      "image": "baseline-matched-current/round-3-owl-moonlight.png",
+      "sha256": "6854b3b6bd753e0c3d88ee79bbb6f1e329b2f105b3150833b984bc84dceba4f0"
+    },
+    {
+      "condition": "no-plugin-matched-current",
+      "round": 4,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.74,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 273,
+      "prompt_utf8_bytes": 389,
+      "image": "baseline-matched-current/round-4-rabbit-restored.png",
+      "sha256": "b959e9e088ba4dfd5740f359001395f9a81827a31f3e6fbbdadbe7b0e211fa73"
+    },
+    {
+      "condition": "intent-service-compiled",
+      "round": 1,
+      "status": "SUCCEED",
+      "elapsed_seconds": 12.176,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 350,
+      "prompt_utf8_bytes": 448,
+      "image": "round-1-fox.png",
+      "sha256": "6d0f172a1775eb167b237fbf6624e698171f00f82f4d7b30974edf033e339653"
+    },
+    {
+      "condition": "intent-service-compiled",
+      "round": 2,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.385,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 353,
+      "prompt_utf8_bytes": 427,
+      "image": "round-2-owl-river.png",
+      "sha256": "af70896e62621586bf83c7a83231ec438f5cd45b5477cc509e98737fc05cb6c3"
+    },
+    {
+      "condition": "intent-service-compiled",
+      "round": 3,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.267,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 357,
+      "prompt_utf8_bytes": 447,
+      "image": "round-3-owl-moonlight.png",
+      "sha256": "5be283ae480acd9817d9aa3c78b3229af51136ef3b25b166867478c54a19eb0e"
+    },
+    {
+      "condition": "intent-service-compiled",
+      "round": 4,
+      "status": "SUCCEED",
+      "elapsed_seconds": 11.865,
+      "width": 760,
+      "height": 1280,
+      "prompt_characters": 381,
+      "prompt_utf8_bytes": 499,
+      "image": "round-4-rabbit-restored.png",
+      "sha256": "f371e3b06c8fb2c65b890af1ec7dc39bc585e0ffd5517ca10baff1955eb53750"
+    }
+  ]
+}

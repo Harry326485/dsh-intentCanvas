@@ -1,0 +1,14 @@
+[Mandatory constraints — keep all of them]
+- watercolor painting with visible paper texture
+- low-saturation warm color palette
+
+[Consistent visual identity]
+- no text, no letters, no captions, no watermark
+
+[This image]
+- moonlit night lighting, not daylight
+- one owl
+- perched on a tree branch
+
+[User request]
+同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。

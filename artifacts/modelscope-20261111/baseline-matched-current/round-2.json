@@ -1,0 +1,31 @@
+{
+  "round": 2,
+  "name": "owl-river",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "request": "下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+  "matchedPhrases": [
+    "watercolor painting with visible paper texture",
+    "low-saturation warm color palette",
+    "soft diffused daylight",
+    "no text, no letters, no captions, no watermark",
+    "one owl, with no fox in the picture",
+    "beside a river"
+  ],
+  "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+  "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; soft diffused daylight; no text, no letters, no captions, no watermark; one owl, with no fox in the picture; beside a river.\n\n下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+  "condition": "no-plugin-matched-current",
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T03:14:37.190Z",
+  "seed": "not specified",
+  "size": "provider default",
+  "plugin": false,
+  "taskId": "9cfd8082-ee6c-4427-a508-c6ae4796dff1",
+  "apiStatus": "SUCCEED",
+  "pollCount": 3,
+  "lastPolledAt": "2026-11-11T03:14:48.969Z",
+  "image": "round-2-owl-river.png",
+  "sha256": "92f45e026e37cff6cc3678b3fbd696292e9f2cb10d1ae1e2b35d1356a3205f07",
+  "bytes": 2135403,
+  "completedAt": "2026-11-11T03:14:49.191Z",
+  "elapsedSeconds": 12.001
+}

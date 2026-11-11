@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-11T02:57:01.973Z",
+  "passed": 5,
+  "checks": [
+    "Agent unlock rejected",
+    "User-authorized unlock accepted",
+    "Locked contradiction blocked",
+    "Uncompiled prompt rejected",
+    "Stale prompt rejected"
+  ]
+}

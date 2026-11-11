@@ -1,0 +1,5 @@
+﻿round,model,revision,tag_version,status,elapsed_seconds,width,height,scene_cleared,image,sha256
+1,Qwen/Qwen-Image-2.1-Turbo,1,6,SUCCEED,12.176,760,1280,True,round-1-fox.png,6d0f172a1775eb167b237fbf6624e698171f00f82f4d7b30974edf033e339653
+2,Qwen/Qwen-Image-2.1-Turbo,2,9,SUCCEED,22.385,760,1280,True,round-2-owl-river.png,af70896e62621586bf83c7a83231ec438f5cd45b5477cc509e98737fc05cb6c3
+3,Qwen/Qwen-Image-2.1-Turbo,3,13,SUCCEED,22.267,760,1280,True,round-3-owl-moonlight.png,5be283ae480acd9817d9aa3c78b3229af51136ef3b25b166867478c54a19eb0e
+4,Qwen/Qwen-Image-2.1-Turbo,4,16,SUCCEED,11.865,760,1280,True,round-4-rabbit-restored.png,f371e3b06c8fb2c65b890af1ec7dc39bc585e0ffd5517ca10baff1955eb53750

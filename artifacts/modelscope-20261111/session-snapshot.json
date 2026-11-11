@@ -1,0 +1,425 @@
+{
+  "sessionId": "technical-four-turn-20261111",
+  "version": 17,
+  "tags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    }
+  ],
+  "prompts": [
+    {
+      "revision": 1,
+      "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- soft diffused daylight\n- no text, no letters, no captions, no watermark\n\n[This image]\n- one fox\n- at the entrance to a forest\n\n[User request]\n儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+      "tagVersion": 6,
+      "tagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+        "296beb98-9ab9-4a68-933c-3a4560532316",
+        "38d3c58a-5494-4072-abe7-14d4762e96a1",
+        "b24a566d-cbe4-4bfe-b8bd-3b63a867e540",
+        "e63af8d4-686d-4463-a2f5-2ef47ce69c6f"
+      ],
+      "lockedTagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe"
+      ],
+      "tags": [
+        {
+          "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+          "label": "水彩",
+          "phrase": "watercolor painting with visible paper texture",
+          "category": "style",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365494996
+        },
+        {
+          "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+          "label": "低饱和暖色",
+          "phrase": "low-saturation warm color palette",
+          "category": "color",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365495003
+        },
+        {
+          "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+          "label": "柔和光线",
+          "phrase": "soft diffused daylight",
+          "category": "lighting",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495010
+        },
+        {
+          "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+          "label": "无文字",
+          "phrase": "no text, no letters, no captions, no watermark",
+          "category": "detail",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495016
+        },
+        {
+          "id": "b24a566d-cbe4-4bfe-b8bd-3b63a867e540",
+          "label": "狐狸",
+          "phrase": "one fox",
+          "category": "subject",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495022
+        },
+        {
+          "id": "e63af8d4-686d-4463-a2f5-2ef47ce69c6f",
+          "label": "森林入口",
+          "phrase": "at the entrance to a forest",
+          "category": "scene",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495029
+        }
+      ],
+      "request": "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+      "createdAt": 1794365495036,
+      "attachmentIds": [
+        "sha256:6d0f172a1775eb167b237fbf6624e698171f00f82f4d7b30974edf033e339653"
+      ]
+    },
+    {
+      "revision": 2,
+      "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- soft diffused daylight\n- no text, no letters, no captions, no watermark\n\n[This image]\n- one owl, with no fox in the picture\n- beside a river\n\n[User request]\n下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+      "tagVersion": 9,
+      "tagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+        "296beb98-9ab9-4a68-933c-3a4560532316",
+        "38d3c58a-5494-4072-abe7-14d4762e96a1",
+        "a345ac6a-7467-4812-a534-71537942dcb2",
+        "92419858-4a90-4b7f-8681-865d4b80e88a"
+      ],
+      "lockedTagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe"
+      ],
+      "tags": [
+        {
+          "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+          "label": "水彩",
+          "phrase": "watercolor painting with visible paper texture",
+          "category": "style",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365494996
+        },
+        {
+          "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+          "label": "低饱和暖色",
+          "phrase": "low-saturation warm color palette",
+          "category": "color",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365495003
+        },
+        {
+          "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+          "label": "柔和光线",
+          "phrase": "soft diffused daylight",
+          "category": "lighting",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495010
+        },
+        {
+          "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+          "label": "无文字",
+          "phrase": "no text, no letters, no captions, no watermark",
+          "category": "detail",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495016
+        },
+        {
+          "id": "a345ac6a-7467-4812-a534-71537942dcb2",
+          "label": "猫头鹰",
+          "phrase": "one owl, with no fox in the picture",
+          "category": "subject",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365507231
+        },
+        {
+          "id": "92419858-4a90-4b7f-8681-865d4b80e88a",
+          "label": "河边",
+          "phrase": "beside a river",
+          "category": "scene",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365507240
+        }
+      ],
+      "request": "下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+      "createdAt": 1794365507250,
+      "attachmentIds": [
+        "sha256:af70896e62621586bf83c7a83231ec438f5cd45b5477cc509e98737fc05cb6c3"
+      ]
+    },
+    {
+      "revision": 3,
+      "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- no text, no letters, no captions, no watermark\n\n[This image]\n- moonlit night lighting, not daylight\n- one owl\n- perched on a tree branch\n\n[User request]\n同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+      "tagVersion": 13,
+      "tagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+        "38d3c58a-5494-4072-abe7-14d4762e96a1",
+        "dd454d8d-2c2d-46da-9d87-fd271f06cf36",
+        "95cf1f8a-5476-4259-a94b-a9df381f19ef",
+        "0159321e-0e1d-4ab2-9454-44a4fdf84843"
+      ],
+      "lockedTagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe"
+      ],
+      "tags": [
+        {
+          "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+          "label": "水彩",
+          "phrase": "watercolor painting with visible paper texture",
+          "category": "style",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365494996
+        },
+        {
+          "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+          "label": "低饱和暖色",
+          "phrase": "low-saturation warm color palette",
+          "category": "color",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365495003
+        },
+        {
+          "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+          "label": "柔和光线",
+          "phrase": "soft diffused daylight",
+          "category": "lighting",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495010
+        },
+        {
+          "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+          "label": "无文字",
+          "phrase": "no text, no letters, no captions, no watermark",
+          "category": "detail",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495016
+        },
+        {
+          "id": "95cf1f8a-5476-4259-a94b-a9df381f19ef",
+          "label": "猫头鹰",
+          "phrase": "one owl",
+          "category": "subject",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365529656
+        },
+        {
+          "id": "0159321e-0e1d-4ab2-9454-44a4fdf84843",
+          "label": "树枝",
+          "phrase": "perched on a tree branch",
+          "category": "scene",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365529664
+        },
+        {
+          "id": "dd454d8d-2c2d-46da-9d87-fd271f06cf36",
+          "label": "月夜光线",
+          "phrase": "moonlit night lighting, not daylight",
+          "category": "lighting",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365529671
+        }
+      ],
+      "request": "同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+      "createdAt": 1794365529678,
+      "attachmentIds": [
+        "sha256:5be283ae480acd9817d9aa3c78b3229af51136ef3b25b166867478c54a19eb0e"
+      ]
+    },
+    {
+      "revision": 4,
+      "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- soft diffused daylight\n- no text, no letters, no captions, no watermark\n\n[This image]\n- one rabbit, with no owl in the picture\n- next to mushrooms\n\n[User request]\n最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。",
+      "tagVersion": 16,
+      "tagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+        "296beb98-9ab9-4a68-933c-3a4560532316",
+        "38d3c58a-5494-4072-abe7-14d4762e96a1",
+        "f4c6d457-204f-4bbb-8881-4b5b29f63cdf",
+        "5f612f9f-eee3-43db-b91a-c434b909e7df"
+      ],
+      "lockedTagIds": [
+        "12b189b2-1bf7-4547-baca-e639c990310a",
+        "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe"
+      ],
+      "tags": [
+        {
+          "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+          "label": "水彩",
+          "phrase": "watercolor painting with visible paper texture",
+          "category": "style",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365494996
+        },
+        {
+          "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+          "label": "低饱和暖色",
+          "phrase": "low-saturation warm color palette",
+          "category": "color",
+          "scope": "style",
+          "priority": "normal",
+          "locked": true,
+          "origin": "user",
+          "updatedAt": 1794365495003
+        },
+        {
+          "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+          "label": "柔和光线",
+          "phrase": "soft diffused daylight",
+          "category": "lighting",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495010
+        },
+        {
+          "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+          "label": "无文字",
+          "phrase": "no text, no letters, no captions, no watermark",
+          "category": "detail",
+          "scope": "style",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365495016
+        },
+        {
+          "id": "f4c6d457-204f-4bbb-8881-4b5b29f63cdf",
+          "label": "兔子",
+          "phrase": "one rabbit, with no owl in the picture",
+          "category": "subject",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365551965
+        },
+        {
+          "id": "5f612f9f-eee3-43db-b91a-c434b909e7df",
+          "label": "蘑菇旁",
+          "phrase": "next to mushrooms",
+          "category": "scene",
+          "scope": "scene",
+          "priority": "normal",
+          "locked": false,
+          "origin": "user",
+          "updatedAt": 1794365551973
+        }
+      ],
+      "request": "最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。",
+      "createdAt": 1794365551981,
+      "attachmentIds": [
+        "sha256:f371e3b06c8fb2c65b890af1ec7dc39bc585e0ffd5517ca10baff1955eb53750"
+      ]
+    }
+  ],
+  "nextRevision": 5,
+  "preview": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- soft diffused daylight\n- no text, no letters, no captions, no watermark"
+}

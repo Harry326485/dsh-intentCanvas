@@ -1,0 +1,106 @@
+{
+  "date": "2026-11-11",
+  "source_revision": "28ecc8e",
+  "automated_tests": {
+    "files": 73,
+    "passed": 1024,
+    "failed": 0
+  },
+  "core_checks": {
+    "at": "2026-11-11T02:51:34.991Z",
+    "passed": 5,
+    "checks": [
+      "Agent unlock rejected",
+      "User-authorized unlock accepted",
+      "Locked contradiction blocked",
+      "Uncompiled prompt rejected",
+      "Stale prompt rejected"
+    ]
+  },
+  "live_generation": {
+    "submitted": 4,
+    "succeeded": 4,
+    "resubmissions": 0,
+    "elapsed_seconds_sum": 68.693,
+    "sizes": [
+      [
+        760,
+        1280
+      ],
+      [
+        760,
+        1280
+      ],
+      [
+        760,
+        1280
+      ],
+      [
+        760,
+        1280
+      ]
+    ]
+  },
+  "prompt_checks": {
+    "persistent_watercolor_palette_pairs_retained": "4/4",
+    "temporary_lighting_override": "passed",
+    "default_lighting_restored": "passed",
+    "positive_old_scene_residuals": 0,
+    "successful_scene_cleanup": "4/4"
+  },
+  "scope": "scripted IntentService + external async API; manually specified tags; no GUI or automatic agent extraction; not an A/B or user study",
+  "rows": [
+    {
+      "round": 1,
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "revision": 1,
+      "tag_version": 6,
+      "status": "SUCCEED",
+      "elapsed_seconds": 12.176,
+      "width": 760,
+      "height": 1280,
+      "scene_cleared": true,
+      "image": "round-1-fox.png",
+      "sha256": "6d0f172a1775eb167b237fbf6624e698171f00f82f4d7b30974edf033e339653"
+    },
+    {
+      "round": 2,
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "revision": 2,
+      "tag_version": 9,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.385,
+      "width": 760,
+      "height": 1280,
+      "scene_cleared": true,
+      "image": "round-2-owl-river.png",
+      "sha256": "af70896e62621586bf83c7a83231ec438f5cd45b5477cc509e98737fc05cb6c3"
+    },
+    {
+      "round": 3,
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "revision": 3,
+      "tag_version": 13,
+      "status": "SUCCEED",
+      "elapsed_seconds": 22.267,
+      "width": 760,
+      "height": 1280,
+      "scene_cleared": true,
+      "image": "round-3-owl-moonlight.png",
+      "sha256": "5be283ae480acd9817d9aa3c78b3229af51136ef3b25b166867478c54a19eb0e"
+    },
+    {
+      "round": 4,
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "revision": 4,
+      "tag_version": 16,
+      "status": "SUCCEED",
+      "elapsed_seconds": 11.865,
+      "width": 760,
+      "height": 1280,
+      "scene_cleared": true,
+      "image": "round-4-rabbit-restored.png",
+      "sha256": "f371e3b06c8fb2c65b890af1ec7dc39bc585e0ffd5517ca10baff1955eb53750"
+    }
+  ]
+}

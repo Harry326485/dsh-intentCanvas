@@ -1,0 +1,79 @@
+{
+  "condition": "no-plugin-matched-current",
+  "definedAt": "2026-11-11T03:13:55.143Z",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "design": "Sequential exploratory technical comparison against earlier scripted IntentService run; one image per round, no cherry-picking; no claim of causal plugin benefit",
+  "input": "Same active English phrases and current Chinese request as original condition, flattened into plain text; frozen original outputs provide oracle current state; no plugin runtime, no history inference, no GUI or chat LLM",
+  "seed": "not specified, same as earlier condition",
+  "size": "provider default, same as earlier condition",
+  "requestFields": [
+    "model",
+    "prompt"
+  ],
+  "plans": [
+    {
+      "round": 1,
+      "name": "fox",
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "request": "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+      "matchedPhrases": [
+        "watercolor painting with visible paper texture",
+        "low-saturation warm color palette",
+        "soft diffused daylight",
+        "no text, no letters, no captions, no watermark",
+        "one fox",
+        "at the entrance to a forest"
+      ],
+      "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+      "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; soft diffused daylight; no text, no letters, no captions, no watermark; one fox; at the entrance to a forest.\n\n儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。"
+    },
+    {
+      "round": 2,
+      "name": "owl-river",
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "request": "下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+      "matchedPhrases": [
+        "watercolor painting with visible paper texture",
+        "low-saturation warm color palette",
+        "soft diffused daylight",
+        "no text, no letters, no captions, no watermark",
+        "one owl, with no fox in the picture",
+        "beside a river"
+      ],
+      "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+      "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; soft diffused daylight; no text, no letters, no captions, no watermark; one owl, with no fox in the picture; beside a river.\n\n下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。"
+    },
+    {
+      "round": 3,
+      "name": "owl-moonlight",
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "request": "同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+      "matchedPhrases": [
+        "watercolor painting with visible paper texture",
+        "low-saturation warm color palette",
+        "no text, no letters, no captions, no watermark",
+        "moonlit night lighting, not daylight",
+        "one owl",
+        "perched on a tree branch"
+      ],
+      "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+      "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; no text, no letters, no captions, no watermark; moonlit night lighting, not daylight; one owl; perched on a tree branch.\n\n同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。"
+    },
+    {
+      "round": 4,
+      "name": "rabbit-restored",
+      "model": "Qwen/Qwen-Image-2.1-Turbo",
+      "request": "最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。",
+      "matchedPhrases": [
+        "watercolor painting with visible paper texture",
+        "low-saturation warm color palette",
+        "soft diffused daylight",
+        "no text, no letters, no captions, no watermark",
+        "one rabbit, with no owl in the picture",
+        "next to mushrooms"
+      ],
+      "source": "Frozen active phrases from original run; oracle current-intent, matched-content ablation",
+      "prompt": "watercolor painting with visible paper texture; low-saturation warm color palette; soft diffused daylight; no text, no letters, no captions, no watermark; one rabbit, with no owl in the picture; next to mushrooms.\n\n最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。"
+    }
+  ]
+}

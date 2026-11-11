@@ -1,0 +1,14 @@
+[Mandatory constraints — keep all of them]
+- watercolor painting with visible paper texture
+- low-saturation warm color palette
+
+[Consistent visual identity]
+- soft diffused daylight
+- no text, no letters, no captions, no watermark
+
+[This image]
+- one rabbit, with no owl in the picture
+- next to mushrooms
+
+[User request]
+最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。

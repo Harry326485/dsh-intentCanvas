@@ -1,0 +1,149 @@
+{
+  "round": 2,
+  "name": "owl-river",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "mode": "text-to-image; no reference image; no GUI or automatic intent extraction",
+  "request": "下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+  "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- soft diffused daylight\n- no text, no letters, no captions, no watermark\n\n[This image]\n- one owl, with no fox in the picture\n- beside a river\n\n[User request]\n下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+  "revision": 2,
+  "tagVersion": 9,
+  "tags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    },
+    {
+      "id": "a345ac6a-7467-4812-a534-71537942dcb2",
+      "label": "猫头鹰",
+      "phrase": "one owl, with no fox in the picture",
+      "category": "subject",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365507231
+    },
+    {
+      "id": "92419858-4a90-4b7f-8681-865d4b80e88a",
+      "label": "河边",
+      "phrase": "beside a river",
+      "category": "scene",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365507240
+    }
+  ],
+  "tagIds": [
+    "12b189b2-1bf7-4547-baca-e639c990310a",
+    "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+    "296beb98-9ab9-4a68-933c-3a4560532316",
+    "38d3c58a-5494-4072-abe7-14d4762e96a1",
+    "a345ac6a-7467-4812-a534-71537942dcb2",
+    "92419858-4a90-4b7f-8681-865d4b80e88a"
+  ],
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T02:51:47.258Z",
+  "requestFields": [
+    "model",
+    "prompt"
+  ],
+  "seed": "not specified",
+  "size": "provider default",
+  "taskId": "44576e10-b948-4991-84b4-bb64487651ea",
+  "lastPolledAt": "2026-11-11T02:52:09.445Z",
+  "pollCount": 5,
+  "image": "round-2-owl-river.png",
+  "sha256": "af70896e62621586bf83c7a83231ec438f5cd45b5477cc509e98737fc05cb6c3",
+  "bytes": 2029936,
+  "completedAt": "2026-11-11T02:52:09.643Z",
+  "elapsedSeconds": 22.385,
+  "remainingTags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    }
+  ],
+  "sceneCleared": true
+}

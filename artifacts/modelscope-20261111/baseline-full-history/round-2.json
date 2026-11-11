@@ -1,0 +1,26 @@
+{
+  "round": 2,
+  "name": "owl-river",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "request": "下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+  "history": [
+    "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+    "下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。"
+  ],
+  "prompt": "下面是按时间排列的用户需求。请根据截至本轮的有效需求生成一张当前图片：保留尚未修改的要求，按最新要求处理发生的变化。只生成当前这一张图，不拼图、不添加说明文字。\n\n第 1 轮用户需求：儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。\n\n第 2 轮用户需求：下一张同系列插画：主体换成河边的一只猫头鹰，保持系列风格，狐狸不再出现。",
+  "condition": "no-plugin-full-user-history",
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T03:07:56.182Z",
+  "seed": "not specified",
+  "size": "provider default",
+  "plugin": false,
+  "taskId": "e5ec360f-0fab-4904-a089-03694701ef2b",
+  "apiStatus": "SUCCEED",
+  "pollCount": 5,
+  "lastPolledAt": "2026-11-11T03:08:18.283Z",
+  "image": "round-2-owl-river.png",
+  "sha256": "e75c4cba98922b51d487acb18a9353d6ea6838c749e3149c74ce09738e23e219",
+  "bytes": 2040473,
+  "completedAt": "2026-11-11T03:08:18.484Z",
+  "elapsedSeconds": 22.302
+}

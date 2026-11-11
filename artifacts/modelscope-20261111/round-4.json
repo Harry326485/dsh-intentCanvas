@@ -1,0 +1,149 @@
+{
+  "round": 4,
+  "name": "rabbit-restored",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "mode": "text-to-image; no reference image; no GUI or automatic intent extraction",
+  "request": "最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。",
+  "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- soft diffused daylight\n- no text, no letters, no captions, no watermark\n\n[This image]\n- one rabbit, with no owl in the picture\n- next to mushrooms\n\n[User request]\n最后一张同系列插画：一只兔子在蘑菇旁，恢复最初柔和的日间光线，保持水彩质感、低饱和暖色；不出现猫头鹰，画面不要文字。",
+  "revision": 4,
+  "tagVersion": 16,
+  "tags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    },
+    {
+      "id": "f4c6d457-204f-4bbb-8881-4b5b29f63cdf",
+      "label": "兔子",
+      "phrase": "one rabbit, with no owl in the picture",
+      "category": "subject",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365551965
+    },
+    {
+      "id": "5f612f9f-eee3-43db-b91a-c434b909e7df",
+      "label": "蘑菇旁",
+      "phrase": "next to mushrooms",
+      "category": "scene",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365551973
+    }
+  ],
+  "tagIds": [
+    "12b189b2-1bf7-4547-baca-e639c990310a",
+    "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+    "296beb98-9ab9-4a68-933c-3a4560532316",
+    "38d3c58a-5494-4072-abe7-14d4762e96a1",
+    "f4c6d457-204f-4bbb-8881-4b5b29f63cdf",
+    "5f612f9f-eee3-43db-b91a-c434b909e7df"
+  ],
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T02:52:31.989Z",
+  "requestFields": [
+    "model",
+    "prompt"
+  ],
+  "seed": "not specified",
+  "size": "provider default",
+  "taskId": "18b619f4-a16b-4341-9386-554d5274c47c",
+  "lastPolledAt": "2026-11-11T02:52:43.667Z",
+  "pollCount": 3,
+  "image": "round-4-rabbit-restored.png",
+  "sha256": "f371e3b06c8fb2c65b890af1ec7dc39bc585e0ffd5517ca10baff1955eb53750",
+  "bytes": 1776091,
+  "completedAt": "2026-11-11T02:52:43.854Z",
+  "elapsedSeconds": 11.865,
+  "remainingTags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    }
+  ],
+  "sceneCleared": true
+}

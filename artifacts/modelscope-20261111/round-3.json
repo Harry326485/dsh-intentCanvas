@@ -1,0 +1,160 @@
+{
+  "round": 3,
+  "name": "owl-moonlight",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "mode": "text-to-image; no reference image; no GUI or automatic intent extraction",
+  "request": "同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+  "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- no text, no letters, no captions, no watermark\n\n[This image]\n- moonlit night lighting, not daylight\n- one owl\n- perched on a tree branch\n\n[User request]\n同系列的猫头鹰停在树枝上；仅这一张改为月夜光线，水彩质感和低饱和暖色保持，画面不要文字。",
+  "revision": 3,
+  "tagVersion": 13,
+  "tags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    },
+    {
+      "id": "95cf1f8a-5476-4259-a94b-a9df381f19ef",
+      "label": "猫头鹰",
+      "phrase": "one owl",
+      "category": "subject",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365529656
+    },
+    {
+      "id": "0159321e-0e1d-4ab2-9454-44a4fdf84843",
+      "label": "树枝",
+      "phrase": "perched on a tree branch",
+      "category": "scene",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365529664
+    },
+    {
+      "id": "dd454d8d-2c2d-46da-9d87-fd271f06cf36",
+      "label": "月夜光线",
+      "phrase": "moonlit night lighting, not daylight",
+      "category": "lighting",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365529671
+    }
+  ],
+  "tagIds": [
+    "12b189b2-1bf7-4547-baca-e639c990310a",
+    "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+    "38d3c58a-5494-4072-abe7-14d4762e96a1",
+    "dd454d8d-2c2d-46da-9d87-fd271f06cf36",
+    "95cf1f8a-5476-4259-a94b-a9df381f19ef",
+    "0159321e-0e1d-4ab2-9454-44a4fdf84843"
+  ],
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T02:52:09.684Z",
+  "requestFields": [
+    "model",
+    "prompt"
+  ],
+  "seed": "not specified",
+  "size": "provider default",
+  "taskId": "ce86373e-eba5-4ae5-b602-8c6e2d6b8a5e",
+  "lastPolledAt": "2026-11-11T02:52:31.752Z",
+  "pollCount": 5,
+  "image": "round-3-owl-moonlight.png",
+  "sha256": "5be283ae480acd9817d9aa3c78b3229af51136ef3b25b166867478c54a19eb0e",
+  "bytes": 1854837,
+  "completedAt": "2026-11-11T02:52:31.951Z",
+  "elapsedSeconds": 22.267,
+  "remainingTags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    }
+  ],
+  "sceneCleared": true
+}

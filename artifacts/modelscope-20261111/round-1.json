@@ -1,0 +1,149 @@
+{
+  "round": 1,
+  "name": "fox",
+  "model": "Qwen/Qwen-Image-2.1-Turbo",
+  "mode": "text-to-image; no reference image; no GUI or automatic intent extraction",
+  "request": "儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+  "prompt": "[Mandatory constraints — keep all of them]\n- watercolor painting with visible paper texture\n- low-saturation warm color palette\n\n[Consistent visual identity]\n- soft diffused daylight\n- no text, no letters, no captions, no watermark\n\n[This image]\n- one fox\n- at the entrance to a forest\n\n[User request]\n儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。",
+  "revision": 1,
+  "tagVersion": 6,
+  "tags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    },
+    {
+      "id": "b24a566d-cbe4-4bfe-b8bd-3b63a867e540",
+      "label": "狐狸",
+      "phrase": "one fox",
+      "category": "subject",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495022
+    },
+    {
+      "id": "e63af8d4-686d-4463-a2f5-2ef47ce69c6f",
+      "label": "森林入口",
+      "phrase": "at the entrance to a forest",
+      "category": "scene",
+      "scope": "scene",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495029
+    }
+  ],
+  "tagIds": [
+    "12b189b2-1bf7-4547-baca-e639c990310a",
+    "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+    "296beb98-9ab9-4a68-933c-3a4560532316",
+    "38d3c58a-5494-4072-abe7-14d4762e96a1",
+    "b24a566d-cbe4-4bfe-b8bd-3b63a867e540",
+    "e63af8d4-686d-4463-a2f5-2ef47ce69c6f"
+  ],
+  "status": "SUCCEED",
+  "submittedAt": "2026-11-11T02:51:35.041Z",
+  "requestFields": [
+    "model",
+    "prompt"
+  ],
+  "seed": "not specified",
+  "size": "provider default",
+  "taskId": "17b7b497-2749-431a-87aa-4bf8d80cf208",
+  "lastPolledAt": "2026-11-11T02:51:46.998Z",
+  "pollCount": 3,
+  "image": "round-1-fox.png",
+  "sha256": "6d0f172a1775eb167b237fbf6624e698171f00f82f4d7b30974edf033e339653",
+  "bytes": 2066362,
+  "completedAt": "2026-11-11T02:51:47.217Z",
+  "elapsedSeconds": 12.176,
+  "remainingTags": [
+    {
+      "id": "12b189b2-1bf7-4547-baca-e639c990310a",
+      "label": "水彩",
+      "phrase": "watercolor painting with visible paper texture",
+      "category": "style",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365494996
+    },
+    {
+      "id": "4c25b9fd-3612-4deb-b7f7-95b1bf6d54fe",
+      "label": "低饱和暖色",
+      "phrase": "low-saturation warm color palette",
+      "category": "color",
+      "scope": "style",
+      "priority": "normal",
+      "locked": true,
+      "origin": "user",
+      "updatedAt": 1794365495003
+    },
+    {
+      "id": "296beb98-9ab9-4a68-933c-3a4560532316",
+      "label": "柔和光线",
+      "phrase": "soft diffused daylight",
+      "category": "lighting",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495010
+    },
+    {
+      "id": "38d3c58a-5494-4072-abe7-14d4762e96a1",
+      "label": "无文字",
+      "phrase": "no text, no letters, no captions, no watermark",
+      "category": "detail",
+      "scope": "style",
+      "priority": "normal",
+      "locked": false,
+      "origin": "user",
+      "updatedAt": 1794365495016
+    }
+  ],
+  "sceneCleared": true
+}

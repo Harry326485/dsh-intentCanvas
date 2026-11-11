@@ -1,0 +1,14 @@
+[Mandatory constraints — keep all of them]
+- watercolor painting with visible paper texture
+- low-saturation warm color palette
+
+[Consistent visual identity]
+- soft diffused daylight
+- no text, no letters, no captions, no watermark
+
+[This image]
+- one fox
+- at the entrance to a forest
+
+[User request]
+儿童故事插画：一只狐狸站在森林入口。保持这组插画的水彩质感、低饱和暖色与柔和光线，画面不要文字。
