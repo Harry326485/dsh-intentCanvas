@@ -493,6 +493,10 @@ export function apply(ctx: Context, config: Config = {}): void {
     try {
       if (record.prompt !== prompt) throw new Error('Prompt provenance does not match the generated image.')
       await intentService.attachPromptImages(sessionId, record.revision, [String(value.attachment.attachmentId)])
+      // TODO(E1): when a VisionChecker is configured for this profile, run
+      // verifyAndMaybeRegenerate (src/intent/verify.ts) on the generated
+      // image here and store the record via attachVerification. Default OFF:
+      // no checker is wired yet, so generation behaviour is unchanged.
       return {
         ...value,
         intent: {

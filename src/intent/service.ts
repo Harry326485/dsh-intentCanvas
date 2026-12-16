@@ -229,6 +229,26 @@ export class IntentService {
     this.cache.set(sessionId, document)
   }
 
+  /**
+   * Store an E1 verification record on the prompt revision that produced
+   * the image. The host calls this only when a vision checker is configured
+   * (see the TODO in `attachIntentProvenance`); the standalone orchestrator
+   * `verifyAndMaybeRegenerate` in verify.ts does the checking itself.
+   */
+  async attachVerification(
+    sessionId: string,
+    revision: number,
+    verification: import('./verify.js').VerificationRecord,
+  ): Promise<void> {
+    const document = await this.store.update(sessionId, current => ({
+      ...current,
+      prompts: current.prompts.map(candidate => candidate.revision === revision
+        ? { ...candidate, verification }
+        : candidate),
+    }))
+    this.cache.set(sessionId, document)
+  }
+
   /** Extract deterministic draft tags from a request (no mutation). */
   suggest(request: string): TagDraft[] {
     return extractTags(request)

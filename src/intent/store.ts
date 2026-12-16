@@ -199,7 +199,56 @@ function validatePromptRecord(value: unknown): PromptRecord | undefined {
     request: typeof value.request === 'string' ? value.request : '',
     createdAt: nonNegativeInteger(value.createdAt) ?? Date.now(),
     ...(Array.isArray(value.attachmentIds) ? { attachmentIds: stringArray(value.attachmentIds) } : {}),
+    ...(() => {
+      const verification = validateVerification(value.verification)
+      return verification === undefined ? {} : { verification }
+    })(),
   }
+}
+
+/** Keep only a well-formed E1 verification record; drop anything else. */
+function validateVerification(value: unknown): PromptRecord['verification'] {
+  if (!isRecord(value)) return undefined
+  const outcome = value.outcome
+  if (outcome !== 'delivered' && outcome !== 'delivered-after-regeneration' && outcome !== 'delivered-with-unmet') return undefined
+  const checklist = Array.isArray(value.checklist)
+    ? value.checklist.filter(isRecord).map(item => ({
+      id: typeof item.id === 'string' ? item.id.slice(0, 96) : '',
+      kind: (['subject-present', 'subject-absent', 'scene', 'lighting', 'style', 'no-text', 'single-image'] as const)
+        .find(kind => kind === item.kind) ?? 'style',
+      description: {
+        zh: isRecord(item.description) && typeof item.description.zh === 'string' ? item.description.zh.slice(0, 120) : '',
+        en: isRecord(item.description) && typeof item.description.en === 'string' ? item.description.en.slice(0, 120) : '',
+      },
+      locked: item.locked === true,
+      oneShot: item.oneShot === true,
+    })).filter(item => item.id.length > 0)
+    : []
+  const rounds = Array.isArray(value.rounds)
+    ? value.rounds.slice(0, 2).filter(isRecord).map(round => ({
+      image: isRecord(round.image)
+        ? {
+          ...(typeof round.image.attachmentId === 'string' ? { attachmentId: round.image.attachmentId.slice(0, 96) } : {}),
+          ...(typeof round.image.uri === 'string' ? { uri: round.image.uri.slice(0, 512) } : {}),
+        }
+        : {},
+      verdicts: Array.isArray(round.verdicts)
+        ? round.verdicts.filter(isRecord).map(verdict => ({
+          itemId: typeof verdict.itemId === 'string' ? verdict.itemId.slice(0, 96) : '',
+          status: verdict.status === 'pass' || verdict.status === 'fail' ? verdict.status : 'unsure' as const,
+          evidence: typeof verdict.evidence === 'string' ? verdict.evidence.slice(0, 280) : '',
+        })).filter(verdict => verdict.itemId.length > 0)
+        : [],
+    }))
+    : []
+  return {
+    checklist,
+    rounds,
+    regenerations: nonNegativeInteger(value.regenerations) ?? 0,
+    unmetItemIds: stringArray(value.unmetItemIds),
+    unsureItemIds: stringArray(value.unsureItemIds),
+    outcome,
+  } as NonNullable<PromptRecord['verification']>
 }
 
 function validateChange(value: unknown): TagChange | undefined {
