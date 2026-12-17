@@ -200,17 +200,20 @@ function validatePromptRecord(value: unknown): PromptRecord | undefined {
     createdAt: nonNegativeInteger(value.createdAt) ?? Date.now(),
     ...(Array.isArray(value.attachmentIds) ? { attachmentIds: stringArray(value.attachmentIds) } : {}),
     ...(() => {
-      const verification = validateVerification(value.verification)
-      return verification === undefined ? {} : { verification }
+      const review = validateReview(value.review)
+      return review === undefined ? {} : { review }
     })(),
   }
 }
 
-/** Keep only a well-formed E1 verification record; drop anything else. */
-function validateVerification(value: unknown): PromptRecord['verification'] {
+/**
+ * Keep only a well-formed E1 user review; drop anything else. Legacy
+ * records carrying the old model-graded `verification` field predate the
+ * human-in-the-loop design: they are ignored on load (never migrated into
+ * a user review — the marks were not the user's) and never crash loading.
+ */
+function validateReview(value: unknown): PromptRecord['review'] {
   if (!isRecord(value)) return undefined
-  const outcome = value.outcome
-  if (outcome !== 'delivered' && outcome !== 'delivered-after-regeneration' && outcome !== 'delivered-with-unmet') return undefined
   const checklist = Array.isArray(value.checklist)
     ? value.checklist.filter(isRecord).map(item => ({
       id: typeof item.id === 'string' ? item.id.slice(0, 96) : '',
@@ -220,35 +223,28 @@ function validateVerification(value: unknown): PromptRecord['verification'] {
         zh: isRecord(item.description) && typeof item.description.zh === 'string' ? item.description.zh.slice(0, 120) : '',
         en: isRecord(item.description) && typeof item.description.en === 'string' ? item.description.en.slice(0, 120) : '',
       },
+      ...(typeof item.tagId === 'string' ? { tagId: item.tagId.slice(0, 96) } : {}),
+      ...(typeof item.phrase === 'string' ? { phrase: item.phrase.slice(0, 280) } : {}),
       locked: item.locked === true,
       oneShot: item.oneShot === true,
     })).filter(item => item.id.length > 0)
     : []
-  const rounds = Array.isArray(value.rounds)
-    ? value.rounds.slice(0, 2).filter(isRecord).map(round => ({
-      image: isRecord(round.image)
-        ? {
-          ...(typeof round.image.attachmentId === 'string' ? { attachmentId: round.image.attachmentId.slice(0, 96) } : {}),
-          ...(typeof round.image.uri === 'string' ? { uri: round.image.uri.slice(0, 512) } : {}),
-        }
-        : {},
-      verdicts: Array.isArray(round.verdicts)
-        ? round.verdicts.filter(isRecord).map(verdict => ({
-          itemId: typeof verdict.itemId === 'string' ? verdict.itemId.slice(0, 96) : '',
-          status: verdict.status === 'pass' || verdict.status === 'fail' ? verdict.status : 'unsure' as const,
-          evidence: typeof verdict.evidence === 'string' ? verdict.evidence.slice(0, 280) : '',
-        })).filter(verdict => verdict.itemId.length > 0)
-        : [],
-    }))
+  if (checklist.length === 0) return undefined
+  const known = new Set(checklist.map(item => item.id))
+  const marks = Array.isArray(value.marks)
+    ? value.marks.filter(isRecord)
+      .filter(mark => mark.mark === 'met' || mark.mark === 'unmet')
+      .map(mark => ({
+        itemId: typeof mark.itemId === 'string' ? mark.itemId.slice(0, 96) : '',
+        mark: mark.mark as 'met' | 'unmet',
+      })).filter(mark => mark.itemId.length > 0 && known.has(mark.itemId))
     : []
   return {
     checklist,
-    rounds,
-    regenerations: nonNegativeInteger(value.regenerations) ?? 0,
-    unmetItemIds: stringArray(value.unmetItemIds),
-    unsureItemIds: stringArray(value.unsureItemIds),
-    outcome,
-  } as NonNullable<PromptRecord['verification']>
+    marks,
+    unmetItemIds: marks.filter(mark => mark.mark === 'unmet').map(mark => mark.itemId),
+    reviewedAt: nonNegativeInteger(value.reviewedAt) ?? 0,
+  } as NonNullable<PromptRecord['review']>
 }
 
 function validateChange(value: unknown): TagChange | undefined {

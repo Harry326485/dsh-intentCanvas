@@ -230,20 +230,20 @@ export class IntentService {
   }
 
   /**
-   * Store an E1 verification record on the prompt revision that produced
-   * the image. The host calls this only when a vision checker is configured
-   * (see the TODO in `attachIntentProvenance`); the standalone orchestrator
-   * `verifyAndMaybeRegenerate` in verify.ts does the checking itself.
+   * Store the user's E1 checklist review on the prompt revision that
+   * produced the image. The host calls this when the user submits their
+   * marks (see the TODO in `attachIntentProvenance`); judging the image is
+   * the user's, so nothing here grades or regenerates anything.
    */
-  async attachVerification(
+  async recordReview(
     sessionId: string,
     revision: number,
-    verification: import('./verify.js').VerificationRecord,
+    review: import('./verify.js').UserReview,
   ): Promise<void> {
     const document = await this.store.update(sessionId, current => ({
       ...current,
       prompts: current.prompts.map(candidate => candidate.revision === revision
-        ? { ...candidate, verification }
+        ? { ...candidate, review }
         : candidate),
     }))
     this.cache.set(sessionId, document)

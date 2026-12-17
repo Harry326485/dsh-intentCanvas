@@ -1,18 +1,15 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { IntentTag } from '../../src/intent/model'
 import { IntentService } from '../../src/intent/service'
+import { validateDocument } from '../../src/intent/store'
 import {
-  MAX_CORRECTIVE_REGENERATIONS,
   buildChecklist,
   buildCorrectivePrompt,
-  createMockVisionChecker,
-  parseVerdicts,
-  verifyAndMaybeRegenerate,
-  type ImageRef,
-  type MockImageDescriptor,
+  createUserReview,
+  unmetItemsOf,
 } from '../../src/intent/verify'
 
 let seq = 0
@@ -51,27 +48,19 @@ const REPLACED = [
   { label: '猫头鹰', phrase: 'one owl' },
 ]
 
-/** A descriptor of a correct round-4 image. */
-const GOOD_IMAGE: MockImageDescriptor = {
-  present: [
-    'watercolor painting with visible paper texture',
-    'low-saturation warm color palette',
-    'soft diffused daylight',
-    'one rabbit',
-    'beside a mushroom',
-  ],
-}
+const checklist = () => buildChecklist({ tags: roundFourTags(), replacedSubjects: REPLACED })
+const byPhrase = (items: ReturnType<typeof checklist>, phrase: string) => items.find(item => item.phrase === phrase)!
 
 describe('buildChecklist', () => {
   it('derives presence, absence, lighting, style and hard items from the series state', () => {
-    const checklist = buildChecklist({ tags: roundFourTags(), replacedSubjects: REPLACED })
-    const byKind = (kind: string) => checklist.filter(item => item.kind === kind)
+    const items = checklist()
+    const byKind = (kind: string) => items.filter(item => item.kind === kind)
 
     expect(byKind('subject-present').map(item => item.phrase)).toEqual(['one rabbit'])
     expect(byKind('subject-absent').map(item => item.phrase)).toEqual(expect.arrayContaining(['one fox', 'one owl']))
     expect(byKind('scene').map(item => item.phrase)).toEqual(['beside a mushroom'])
     expect(byKind('lighting').map(item => item.phrase)).toEqual(['soft diffused daylight'])
-    // Locked style constraints are always checked.
+    // Locked style constraints are always on the user's checklist.
     const style = byKind('style')
     expect(style.map(item => item.phrase)).toEqual(expect.arrayContaining([
       'watercolor painting with visible paper texture',
@@ -81,8 +70,8 @@ describe('buildChecklist', () => {
     expect(byKind('no-text')).toHaveLength(1)
     expect(byKind('single-image')).toHaveLength(1)
     // Every item carries a bilingual description and unique id.
-    expect(new Set(checklist.map(item => item.id)).size).toBe(checklist.length)
-    for (const item of checklist) {
+    expect(new Set(items.map(item => item.id)).size).toBe(items.length)
+    for (const item of items) {
       expect(item.description.zh.length).toBeGreaterThan(0)
       expect(item.description.en.length).toBeGreaterThan(0)
     }
@@ -94,180 +83,201 @@ describe('buildChecklist', () => {
       tag({ label: '猫头鹰', phrase: 'one owl', category: 'subject', scope: 'scene' }),
       tag({ label: '月夜', phrase: 'moonlight', category: 'lighting', scope: 'scene' }),
     ]
-    const checklist = buildChecklist({ tags, replacedSubjects: [REPLACED[0]!] })
-    const moon = checklist.find(item => item.kind === 'lighting' && item.phrase === 'moonlight')
+    const items = buildChecklist({ tags, replacedSubjects: [REPLACED[0]!] })
+    const moon = items.find(item => item.kind === 'lighting' && item.phrase === 'moonlight')
     expect(moon?.oneShot).toBe(true)
-    const daylight = checklist.find(item => item.kind === 'lighting' && item.phrase === 'soft diffused daylight')
+    const daylight = items.find(item => item.kind === 'lighting' && item.phrase === 'soft diffused daylight')
     expect(daylight?.oneShot).toBe(false)
   })
 
   it('turns an explicit exclusion tag into an absence item', () => {
     const tags = [...roundFourTags(), tag({ label: '不要鸟', phrase: 'no birds', category: 'detail', scope: 'scene' })]
-    const checklist = buildChecklist({ tags })
-    expect(checklist.some(item => item.kind === 'subject-absent' && item.phrase === 'no birds')).toBe(true)
+    const items = buildChecklist({ tags })
+    expect(items.some(item => item.kind === 'subject-absent' && item.phrase === 'no birds')).toBe(true)
   })
 })
 
-describe('parseVerdicts', () => {
-  const checklist = buildChecklist({ tags: roundFourTags(), replacedSubjects: REPLACED })
-
-  it('parses a JSON string payload and fills unreported items with unsure', () => {
-    const first = checklist[0]!
-    const verdicts = parseVerdicts(JSON.stringify({ results: [{ itemId: first.id, status: 'pass', evidence: 'ok' }] }), checklist)
-    expect(verdicts).toHaveLength(checklist.length)
-    expect(verdicts[0]).toEqual({ itemId: first.id, status: 'pass', evidence: 'ok' })
-    expect(verdicts.slice(1).every(verdict => verdict.status === 'unsure')).toBe(true)
-  })
-
-  it('drops unknown ids and keeps the first duplicate', () => {
-    const first = checklist[0]!
-    const verdicts = parseVerdicts({
-      results: [
-        { itemId: 'check-nope', status: 'fail' },
-        { id: first.id, verdict: 'failed', evidence: 'bad' },
-        { itemId: first.id, status: 'pass' },
+describe('createUserReview', () => {
+  it('keeps only the marks the user actually made and derives the unmet ids', () => {
+    const items = checklist()
+    const fox = byPhrase(items, 'one fox')
+    const rabbit = byPhrase(items, 'one rabbit')
+    const review = createUserReview({
+      checklist: items,
+      marks: [
+        { itemId: fox.id, mark: 'unmet' },
+        { itemId: rabbit.id, mark: 'met' },
       ],
-    }, checklist)
-    expect(verdicts[0]).toEqual({ itemId: first.id, status: 'fail', evidence: 'bad' })
-    expect(verdicts.every(verdict => verdict.itemId !== 'check-nope')).toBe(true)
+      reviewedAt: 1_700_000_000_000,
+    })
+    expect(review.reviewedAt).toBe(1_700_000_000_000)
+    expect(review.marks).toHaveLength(2)
+    expect(review.unmetItemIds).toEqual([fox.id])
+    // Everything the user never touched stays unmarked.
+    const markedIds = new Set(review.marks.map(mark => mark.itemId))
+    expect(items.filter(item => !markedIds.has(item.id)).length).toBe(items.length - 2)
+    expect(unmetItemsOf(items, review).map(item => item.id)).toEqual([fox.id])
   })
 
-  it('never throws on garbage input', () => {
-    for (const raw of ['not json', 42, null, undefined, { results: 'nope' }, [null, 'x']]) {
-      const verdicts = parseVerdicts(raw, checklist)
-      expect(verdicts).toHaveLength(checklist.length)
-      expect(verdicts.every(verdict => verdict.status === 'unsure')).toBe(true)
-    }
+  it('accepts an id-to-mark record and drops ids that are not on the checklist', () => {
+    const items = checklist()
+    const owl = byPhrase(items, 'one owl')
+    const review = createUserReview({
+      checklist: items,
+      marks: { [owl.id]: 'unmet', 'check-not-a-real-item': 'unmet' },
+      reviewedAt: 42,
+    })
+    expect(review.marks).toEqual([{ itemId: owl.id, mark: 'unmet' }])
+    expect(review.unmetItemIds).toEqual([owl.id])
+  })
+
+  it('lets the last mark win when the user changes their mind before submitting', () => {
+    const items = checklist()
+    const fox = byPhrase(items, 'one fox')
+    const review = createUserReview({
+      checklist: items,
+      marks: [
+        { itemId: fox.id, mark: 'unmet' },
+        { itemId: fox.id, mark: 'met' },
+      ],
+      reviewedAt: 7,
+    })
+    expect(review.marks).toEqual([{ itemId: fox.id, mark: 'met' }])
+    expect(review.unmetItemIds).toEqual([])
   })
 })
 
 describe('buildCorrectivePrompt', () => {
-  it('names only the failed items on top of the untouched compiled prompt', () => {
-    const checklist = buildChecklist({ tags: roundFourTags(), replacedSubjects: REPLACED })
-    const fox = checklist.find(item => item.phrase === 'one fox')!
-    const corrective = buildCorrectivePrompt('COMPILED PROMPT', [fox])
+  it('names only the items the user marked unmet, on top of the untouched compiled prompt', () => {
+    const items = checklist()
+    const fox = byPhrase(items, 'one fox')
+    const rabbit = byPhrase(items, 'one rabbit')
+    const review = createUserReview({
+      checklist: items,
+      marks: [
+        { itemId: fox.id, mark: 'unmet' },
+        { itemId: rabbit.id, mark: 'met' },
+      ],
+      reviewedAt: 1,
+    })
+    const corrective = buildCorrectivePrompt('COMPILED PROMPT', items, review.unmetItemIds)
     expect(corrective.startsWith('COMPILED PROMPT')).toBe(true)
     const block = corrective.split('[Corrective regeneration')[1]!
     expect(block).toContain('one fox')
     expect(block).toContain('Remove completely')
-    expect(block).not.toContain('watercolor')
+    // The met item and every unmarked item stay out of the corrective block.
     expect(block).not.toContain('one rabbit')
-  })
-})
-
-describe('verifyAndMaybeRegenerate', () => {
-  const checklist = buildChecklist({ tags: roundFourTags(), replacedSubjects: REPLACED })
-  const compiledPrompt = 'COMPILED PROMPT'
-
-  function checkerByImage(map: Record<string, MockImageDescriptor>) {
-    return createMockVisionChecker((image: ImageRef) => map[image.attachmentId ?? ''] ?? GOOD_IMAGE)
-  }
-
-  it('delivers without regeneration when everything passes', async () => {
-    const regenerate = vi.fn(async () => ({ attachmentId: 'img-2' }))
-    const { image, record } = await verifyAndMaybeRegenerate({
-      image: { attachmentId: 'img-1' },
-      compiledPrompt,
-      checklist,
-      check: checkerByImage({ 'img-1': GOOD_IMAGE }),
-      regenerate,
-    })
-    expect(image.attachmentId).toBe('img-1')
-    expect(record.outcome).toBe('delivered')
-    expect(record.regenerations).toBe(0)
-    expect(record.unmetItemIds).toEqual([])
-    expect(regenerate).not.toHaveBeenCalled()
+    expect(block).not.toContain('watercolor')
+    expect(block).not.toContain('one owl')
   })
 
-  it('regenerates exactly once when the replaced fox leaks back in, then delivers clean', async () => {
-    const leaky: MockImageDescriptor = { present: [...GOOD_IMAGE.present, 'one fox'] }
-    const regenerate = vi.fn(async (_prompt: string) => ({ attachmentId: 'img-2' }))
-    const { image, record } = await verifyAndMaybeRegenerate({
-      image: { attachmentId: 'img-1' },
-      compiledPrompt,
-      checklist,
-      check: checkerByImage({ 'img-1': leaky, 'img-2': GOOD_IMAGE }),
-      regenerate,
+  it('returns the compiled prompt unchanged when the user marked nothing unmet', () => {
+    const items = checklist()
+    const rabbit = byPhrase(items, 'one rabbit')
+    const review = createUserReview({
+      checklist: items,
+      marks: [{ itemId: rabbit.id, mark: 'met' }],
+      reviewedAt: 1,
     })
-    expect(regenerate).toHaveBeenCalledTimes(MAX_CORRECTIVE_REGENERATIONS)
-    const correctivePrompt = regenerate.mock.calls[0]![0]
-    expect(correctivePrompt).toContain('one fox')
-    expect(image.attachmentId).toBe('img-2')
-    expect(record.outcome).toBe('delivered-after-regeneration')
-    expect(record.unmetItemIds).toEqual([])
-    expect(record.rounds).toHaveLength(2)
+    expect(buildCorrectivePrompt('COMPILED PROMPT', items, review.unmetItemIds)).toBe('COMPILED PROMPT')
+    expect(buildCorrectivePrompt('COMPILED PROMPT', items, [])).toBe('COMPILED PROMPT')
   })
 
-  it('delivers with explicit unmet items when the regeneration still fails', async () => {
-    const leaky: MockImageDescriptor = { present: [...GOOD_IMAGE.present, 'one fox'], hasText: true }
-    const regenerate = vi.fn(async () => ({ attachmentId: 'img-2' }))
-    const { record } = await verifyAndMaybeRegenerate({
-      image: { attachmentId: 'img-1' },
-      compiledPrompt,
-      checklist,
-      check: checkerByImage({ 'img-1': leaky, 'img-2': leaky }),
-      regenerate,
-    })
-    expect(regenerate).toHaveBeenCalledTimes(1)
-    expect(record.outcome).toBe('delivered-with-unmet')
-    expect(record.unmetItemIds).toEqual(expect.arrayContaining([
-      checklist.find(item => item.phrase === 'one fox')!.id,
-      checklist.find(item => item.kind === 'no-text')!.id,
-    ]))
-  })
-
-  it('never regenerates on unsure alone, but surfaces the unsure items', async () => {
-    const regenerate = vi.fn(async () => ({ attachmentId: 'img-2' }))
-    const { record } = await verifyAndMaybeRegenerate({
-      image: { attachmentId: 'img-1' },
-      compiledPrompt,
-      checklist,
-      check: async () => ({ results: [] }),
-      regenerate,
-    })
-    expect(regenerate).not.toHaveBeenCalled()
-    expect(record.outcome).toBe('delivered')
-    expect(record.unsureItemIds).toHaveLength(checklist.length)
-  })
-
-  it('degrades a throwing checker to unsure instead of failing generation', async () => {
-    const regenerate = vi.fn(async () => ({ attachmentId: 'img-2' }))
-    const { record } = await verifyAndMaybeRegenerate({
-      image: { attachmentId: 'img-1' },
-      compiledPrompt,
-      checklist,
-      check: async () => { throw new Error('vision provider down') },
-      regenerate,
-    })
-    expect(record.outcome).toBe('delivered')
-    expect(record.unsureItemIds).toHaveLength(checklist.length)
-    expect(regenerate).not.toHaveBeenCalled()
+  it('ignores unmet ids that are not on the checklist', () => {
+    const items = checklist()
+    expect(buildCorrectivePrompt('COMPILED PROMPT', items, ['check-ghost'])).toBe('COMPILED PROMPT')
   })
 })
 
 describe('service integration', () => {
-  it('stores the verification record on the prompt revision and it survives reload', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'intent-verify-'))
+  it('stores the user review on the prompt revision and it survives reload', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'intent-review-'))
     let clock = 5_000
     let counter = 0
     const service = new IntentService({ home, now: () => (clock += 10), id: () => `tag-${String(++counter)}` })
     await service.mutate('s1', { kind: 'add', draft: { label: '水彩', phrase: 'watercolor', category: 'style' } })
     const { record } = await service.compile('s1', '一只狐狸')
-    const checklist = buildChecklist({ tags: record.tags })
-    const { record: verification } = await verifyAndMaybeRegenerate({
-      image: { attachmentId: 'att-1' },
-      compiledPrompt: record.prompt,
-      checklist,
-      check: createMockVisionChecker({ present: ['watercolor'] }),
-      regenerate: async () => ({ attachmentId: 'att-2' }),
+    const items = buildChecklist({ tags: record.tags })
+    const styleItem = items.find(item => item.kind === 'style')!
+    const review = createUserReview({
+      checklist: items,
+      marks: [{ itemId: styleItem.id, mark: 'unmet' }],
+      reviewedAt: 9_999,
     })
-    // The mock descriptor lacks the subject, so this exercises a real record
-    // shape; what matters here is persistence, not the verdict itself.
-    await service.attachVerification('s1', record.revision, verification)
+    await service.recordReview('s1', record.revision, review)
     service.invalidate('s1')
     const reloaded = await service.snapshot('s1')
     const stored = reloaded.prompts.find(candidate => candidate.revision === record.revision)
-    expect(stored?.verification?.outcome).toBe(verification.outcome)
-    expect(stored?.verification?.rounds.length).toBe(verification.rounds.length)
+    expect(stored?.review?.reviewedAt).toBe(9_999)
+    expect(stored?.review?.marks).toEqual([{ itemId: styleItem.id, mark: 'unmet' }])
+    expect(stored?.review?.unmetItemIds).toEqual([styleItem.id])
+    expect(stored?.review?.checklist.map(item => item.id)).toEqual(items.map(item => item.id))
+  })
+
+  it('drops malformed marks and unknown items when a stored review is reloaded', () => {
+    const items = checklist()
+    const fox = byPhrase(items, 'one fox')
+    const document = validateDocument({
+      schemaVersion: 1,
+      version: 1,
+      tags: [],
+      prompts: [{
+        revision: 1,
+        prompt: 'p',
+        tagVersion: 1,
+        tagIds: [],
+        lockedTagIds: [],
+        tags: [],
+        request: '',
+        createdAt: 1,
+        review: {
+          checklist: items,
+          marks: [
+            { itemId: fox.id, mark: 'unmet' },
+            { itemId: fox.id, mark: 'maybe' },
+            { itemId: 'check-ghost', mark: 'unmet' },
+          ],
+          reviewedAt: 5,
+        },
+      }],
+      nextRevision: 2,
+      changes: [],
+    })
+    const stored = document.prompts[0]
+    expect(stored?.review?.marks).toEqual([{ itemId: fox.id, mark: 'unmet' }])
+    expect(stored?.review?.unmetItemIds).toEqual([fox.id])
+  })
+
+  it('loads a legacy record with a model-graded verification field without crashing or adopting it', () => {
+    const document = validateDocument({
+      schemaVersion: 1,
+      version: 1,
+      tags: [],
+      prompts: [{
+        revision: 1,
+        prompt: 'p',
+        tagVersion: 1,
+        tagIds: [],
+        lockedTagIds: [],
+        tags: [],
+        request: '',
+        createdAt: 1,
+        // Shape written by the short-lived model-verification design.
+        verification: {
+          checklist: [],
+          rounds: [{ image: { attachmentId: 'att-1' }, verdicts: [{ itemId: 'x', status: 'fail', evidence: 'model said so' }] }],
+          regenerations: 1,
+          unmetItemIds: ['x'],
+          unsureItemIds: [],
+          outcome: 'delivered-with-unmet',
+        },
+      }],
+      nextRevision: 2,
+      changes: [],
+    })
+    const stored = document.prompts[0]
+    expect(stored).toBeDefined()
+    expect(stored?.review).toBeUndefined()
+    expect(stored).not.toHaveProperty('verification')
   })
 })

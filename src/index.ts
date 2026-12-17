@@ -493,10 +493,13 @@ export function apply(ctx: Context, config: Config = {}): void {
     try {
       if (record.prompt !== prompt) throw new Error('Prompt provenance does not match the generated image.')
       await intentService.attachPromptImages(sessionId, record.revision, [String(value.attachment.attachmentId)])
-      // TODO(E1): when a VisionChecker is configured for this profile, run
-      // verifyAndMaybeRegenerate (src/intent/verify.ts) on the generated
-      // image here and store the record via attachVerification. Default OFF:
-      // no checker is wired yet, so generation behaviour is unchanged.
+      // TODO(E1): present the tag-derived checklist (buildChecklist in
+      // src/intent/verify.ts) alongside the generated image so the USER can
+      // mark each item met/unmet, then store their marks via recordReview.
+      // If the user asks for a fix, buildCorrectivePrompt assembles the
+      // regeneration prompt from the items they marked unmet. Judging the
+      // image is the user's — never automate it with a model. Default OFF:
+      // no panel hook is wired yet, so generation behaviour is unchanged.
       return {
         ...value,
         intent: {

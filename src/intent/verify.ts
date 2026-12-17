@@ -1,21 +1,24 @@
 /**
- * IntentCanvas post-generation verification (E1).
+ * IntentCanvas post-generation user checklist (E1).
  *
  * The tag compiler guarantees the *prompt* carries every active constraint,
- * but nothing used to check that the generated *image* honours them: a model
- * could quietly resurrect a replaced subject or leak last round's lighting and
- * the user became the quality inspector. This module closes that loop:
+ * but the image model may still quietly resurrect a replaced subject or leak
+ * last round's lighting. Who decides whether the picture honours the user's
+ * intent? The user — that is the premise of this project. Judging images
+ * with another model is deliberately NOT done here: it would hand the
+ * judgement back to a model and make the evaluation circular.
  *
- *   build a checklist from the tag snapshot → ask a vision checker to grade
- *   the image item by item → on any failure, regenerate once with a corrective
- *   prompt that names only the failed items → deliver, with any still-unmet
- *   items stated explicitly instead of silently passing.
+ * So this module only does the bookkeeping around the human judgement:
  *
- * The module is pure and provider-agnostic, like `model.ts`: a `VisionChecker`
- * is injected, so the host can plug in DashScope/Google/host vision later, and
- * tests use the deterministic mock checker below. Nothing here does network
- * I/O, and malformed checker output can never throw — unknown items are
- * dropped and unreported items degrade to `unsure`.
+ *   build a checklist from the tag snapshot → show it beside the generated
+ *   image → the user marks each item met / unmet (or leaves it unmarked) →
+ *   the marks are stored on the prompt revision as a `UserReview` → if the
+ *   user asks for a fix, `buildCorrectivePrompt` assembles a regeneration
+ *   prompt naming only the items THEY marked unmet.
+ *
+ * Nothing here grades an image, calls a provider, or triggers a
+ * regeneration. Regeneration stays a user/agent action through the normal
+ * generation flow.
  */
 import { textKey, type IntentTag } from './model.js'
 
@@ -31,7 +34,7 @@ export const CHECK_KINDS = [
 ] as const
 export type CheckKind = typeof CHECK_KINDS[number]
 
-/** One verifiable claim derived from the active intent tags. */
+/** One checkable claim derived from the active intent tags. */
 export interface CheckItem {
   /** Stable id, unique inside one checklist: `check-<kind>-<tagId>`. */
   id: string
@@ -54,57 +57,27 @@ export interface AbsentSubject {
   phrase?: string
 }
 
-export type VerdictStatus = 'pass' | 'fail' | 'unsure'
+/** How the user marked one checklist item. Unmarked items are simply absent. */
+export type ReviewMark = 'met' | 'unmet'
 
-/** One graded checklist item. */
-export interface ItemVerdict {
+/** One user-supplied mark on one checklist item. */
+export interface ItemReview {
   itemId: string
-  status: VerdictStatus
-  /** Short checker-supplied justification; empty when the item was unreported. */
-  evidence: string
-}
-
-/** Minimal image handle handed to a vision checker. */
-export interface ImageRef {
-  /** Attachment id inside the host, when the image is already stored. */
-  attachmentId?: string
-  /** Fetchable URI, when the checker works on URLs. */
-  uri?: string
-  /** Display label for logs. */
-  label?: string
+  mark: ReviewMark
 }
 
 /**
- * A vision checker grades one image against a checklist.
- * Implementations may return parsed verdicts, a raw model payload (object or
- * JSON string) — everything is funnelled through `parseVerdicts` — or throw,
- * which the orchestrator degrades to all-`unsure`.
+ * The user's review of one generated image, stored beside the prompt record.
+ * Only items the user explicitly marked appear in `marks`; everything else
+ * is unmarked and never feeds a corrective prompt.
  */
-export type VisionChecker = (input: {
-  image: ImageRef
-  checklist: readonly CheckItem[]
-}) => Promise<unknown>
-
-/** Hard cap on corrective regenerations per generation. */
-export const MAX_CORRECTIVE_REGENERATIONS = 1
-
-/** What one verification round produced. */
-export interface VerificationRound {
-  image: ImageRef
-  verdicts: ItemVerdict[]
-}
-
-/** The full verification record stored beside the prompt record. */
-export interface VerificationRecord {
+export interface UserReview {
   checklist: CheckItem[]
-  rounds: VerificationRound[]
-  /** How many corrective regenerations were spent (0..MAX). */
-  regenerations: number
-  /** Item ids still failing on the delivered image. */
+  marks: ItemReview[]
+  /** Item ids the user marked unmet (derived from `marks`, kept for panels). */
   unmetItemIds: string[]
-  /** Item ids the checker could not judge on the delivered image. */
-  unsureItemIds: string[]
-  outcome: 'delivered' | 'delivered-after-regeneration' | 'delivered-with-unmet'
+  /** When the user submitted this review (ms epoch, supplied by the caller). */
+  reviewedAt: number
 }
 
 /** Phrases that mark a tag as a "no text in the image" hard constraint. */
@@ -130,7 +103,8 @@ function describe(kind: CheckKind, tag: IntentTag): { zh: string; en: string } {
 }
 
 /**
- * Build the verification checklist for one generation.
+ * Build the user checklist for one generation: what this image was supposed
+ * to satisfy, derived from the tags that produced it.
  *
  * Sources, in order: the effective tag snapshot (subject/scene/lighting/style
  * items, locked tags always included), subjects replaced earlier in the
@@ -204,50 +178,47 @@ export function buildChecklist(input: {
   return items
 }
 
-const STATUS_ALIASES: Record<string, VerdictStatus> = {
-  pass: 'pass', passed: 'pass', ok: 'pass', yes: 'pass', true: 'pass',
-  fail: 'fail', failed: 'fail', no: 'fail', false: 'fail',
-  unsure: 'unsure', uncertain: 'unsure', unknown: 'unsure',
-}
-
 /**
- * Parse a vision checker's raw output into one verdict per checklist item.
+ * Assemble a `UserReview` from the marks the user submitted.
  *
- * Deliberately forgiving, because the input is model output: accepts an
- * object `{ results: [...] }`, a bare array, or a JSON string of either;
- * entries may use `itemId`/`id` and `status`/`verdict`. Unknown ids are
- * dropped, duplicates keep the first entry, items the checker never
- * mentioned become `unsure`, and any unrecognisable payload yields
- * all-`unsure`. Never throws.
+ * `marks` may be a list of `{ itemId, mark }` or an id→mark record. Ids that
+ * are not on the checklist are dropped, a repeated id keeps its last mark,
+ * and items the user never touched stay unmarked. `unmetItemIds` is derived
+ * here so panels never recompute it inconsistently.
  */
-export function parseVerdicts(raw: unknown, checklist: readonly CheckItem[]): ItemVerdict[] {
-  let payload: unknown = raw
-  if (typeof payload === 'string') {
-    try { payload = JSON.parse(payload) } catch { payload = undefined }
-  }
-  const entries: unknown[] = Array.isArray(payload)
-    ? payload
-    : (typeof payload === 'object' && payload !== null && Array.isArray((payload as { results?: unknown }).results))
-      ? (payload as { results: unknown[] }).results
-      : []
-  const byId = new Map<string, ItemVerdict>()
+export function createUserReview(input: {
+  checklist: readonly CheckItem[]
+  marks: readonly ItemReview[] | Readonly<Record<string, ReviewMark>>
+  reviewedAt: number
+}): UserReview {
+  const known = new Set(input.checklist.map(item => item.id))
+  const entries: ItemReview[] = Array.isArray(input.marks)
+    ? [...input.marks]
+    : Object.entries(input.marks as Readonly<Record<string, ReviewMark>>).map(([itemId, mark]) => ({ itemId, mark }))
+  const byId = new Map<string, ReviewMark>()
   for (const entry of entries) {
-    if (typeof entry !== 'object' || entry === null) continue
-    const record = entry as Record<string, unknown>
-    const id = typeof record.itemId === 'string' ? record.itemId : typeof record.id === 'string' ? record.id : undefined
-    if (id === undefined || byId.has(id)) continue
-    const rawStatus = typeof record.status === 'string' ? record.status : typeof record.verdict === 'string' ? record.verdict : ''
-    const status = STATUS_ALIASES[rawStatus.toLocaleLowerCase()] ?? 'unsure'
-    byId.set(id, {
-      itemId: id,
-      status,
-      evidence: typeof record.evidence === 'string' ? record.evidence.slice(0, 280) : '',
-    })
+    if (!known.has(entry.itemId)) continue
+    if (entry.mark !== 'met' && entry.mark !== 'unmet') continue
+    byId.set(entry.itemId, entry.mark)
   }
-  return checklist.map(item => byId.get(item.id) ?? { itemId: item.id, status: 'unsure' as const, evidence: '' })
+  const marks = input.checklist
+    .filter(item => byId.has(item.id))
+    .map(item => ({ itemId: item.id, mark: byId.get(item.id)! }))
+  return {
+    checklist: [...input.checklist],
+    marks,
+    unmetItemIds: marks.filter(mark => mark.mark === 'unmet').map(mark => mark.itemId),
+    reviewedAt: input.reviewedAt,
+  }
 }
 
-/** The corrective instruction for one failed item, used in regen prompts. */
+/** The checklist items the user marked unmet, in checklist order. */
+export function unmetItemsOf(checklist: readonly CheckItem[], review: UserReview): CheckItem[] {
+  const unmet = new Set(review.unmetItemIds)
+  return checklist.filter(item => unmet.has(item.id))
+}
+
+/** The corrective instruction for one user-marked unmet item. */
 export function correctionFor(item: CheckItem): string {
   const target = item.phrase ?? item.description.en
   switch (item.kind) {
@@ -262,123 +233,22 @@ export function correctionFor(item: CheckItem): string {
 }
 
 /**
- * Assemble the corrective regeneration prompt: the compiled prompt stays the
- * base verbatim (it already encodes every constraint), and a closing block
- * names only the failed items so the model spends its attention on the fix.
+ * Assemble the corrective prompt for a user-requested regeneration: the
+ * compiled prompt stays the base verbatim (it already encodes every
+ * constraint), and a closing block names only the items the USER marked
+ * unmet, so the model spends its attention on the fix they asked for.
+ * Met and unmarked items never appear; unknown ids are ignored; with no
+ * unmet items the compiled prompt is returned unchanged. This function only
+ * builds a string — sending it is the user's/agent's decision.
  */
-export function buildCorrectivePrompt(compiledPrompt: string, failed: readonly CheckItem[]): string {
+export function buildCorrectivePrompt(
+  compiledPrompt: string,
+  checklist: readonly CheckItem[],
+  unmetItemIds: readonly string[],
+): string {
+  const unmet = new Set(unmetItemIds)
+  const failed = checklist.filter(item => unmet.has(item.id))
   if (failed.length === 0) return compiledPrompt
   const block = failed.map(item => `- ${correctionFor(item)}`).join('\n')
-  return `${compiledPrompt}\n\n[Corrective regeneration — the previous attempt failed these checks; fix only these, keep everything else]\n${block}`
-}
-
-/** Split verdicts into failed / unsure item lists against a checklist. */
-export function splitVerdicts(checklist: readonly CheckItem[], verdicts: readonly ItemVerdict[]): { failed: CheckItem[]; unsure: CheckItem[] } {
-  const byId = new Map(checklist.map(item => [item.id, item]))
-  const failed: CheckItem[] = []
-  const unsure: CheckItem[] = []
-  for (const verdict of verdicts) {
-    const item = byId.get(verdict.itemId)
-    if (item === undefined) continue
-    if (verdict.status === 'fail') failed.push(item)
-    else if (verdict.status === 'unsure') unsure.push(item)
-  }
-  return { failed, unsure }
-}
-
-async function runCheck(check: VisionChecker, image: ImageRef, checklist: readonly CheckItem[]): Promise<ItemVerdict[]> {
-  try {
-    return parseVerdicts(await check({ image, checklist }), checklist)
-  } catch {
-    return checklist.map(item => ({ itemId: item.id, status: 'unsure' as const, evidence: '' }))
-  }
-}
-
-/**
- * The E1 orchestration: check the generated image, regenerate at most
- * `MAX_CORRECTIVE_REGENERATIONS` times with a corrective prompt, and always
- * deliver an image plus an explicit record — still-failing items are named
- * in `unmetItemIds`, never hidden. `unsure` alone never spends a
- * regeneration; it is surfaced on the record for the panel to show.
- */
-export async function verifyAndMaybeRegenerate(input: {
-  image: ImageRef
-  compiledPrompt: string
-  checklist: readonly CheckItem[]
-  check: VisionChecker
-  regenerate: (correctivePrompt: string) => Promise<ImageRef>
-}): Promise<{ image: ImageRef; record: VerificationRecord }> {
-  const first = await runCheck(input.check, input.image, input.checklist)
-  const firstSplit = splitVerdicts(input.checklist, first)
-  if (firstSplit.failed.length === 0) {
-    return {
-      image: input.image,
-      record: {
-        checklist: [...input.checklist],
-        rounds: [{ image: input.image, verdicts: first }],
-        regenerations: 0,
-        unmetItemIds: [],
-        unsureItemIds: firstSplit.unsure.map(item => item.id),
-        outcome: 'delivered',
-      },
-    }
-  }
-
-  const correctivePrompt = buildCorrectivePrompt(input.compiledPrompt, firstSplit.failed)
-  const regenerated = await input.regenerate(correctivePrompt)
-  const second = await runCheck(input.check, regenerated, input.checklist)
-  const secondSplit = splitVerdicts(input.checklist, second)
-  return {
-    image: regenerated,
-    record: {
-      checklist: [...input.checklist],
-      rounds: [
-        { image: input.image, verdicts: first },
-        { image: regenerated, verdicts: second },
-      ],
-      regenerations: MAX_CORRECTIVE_REGENERATIONS,
-      unmetItemIds: secondSplit.failed.map(item => item.id),
-      unsureItemIds: secondSplit.unsure.map(item => item.id),
-      outcome: secondSplit.failed.length === 0 ? 'delivered-after-regeneration' : 'delivered-with-unmet',
-    },
-  }
-}
-
-/**
- * A fake image as a descriptor, for the mock checker and offline tests:
- * which checklist targets are visibly present, plus the two hard faults.
- */
-export interface MockImageDescriptor {
-  /** textKey()s of everything visibly present (subjects, scenes, styles…). */
-  present: readonly string[]
-  hasText?: boolean
-  isCollage?: boolean
-}
-
-/**
- * Deterministic mock vision checker: grades a checklist against a descriptor
- * instead of pixels, so the whole E1 loop is testable offline. A descriptor
- * may be fixed or derived from the image ref (e.g. keyed by attachmentId).
- */
-export function createMockVisionChecker(
-  descriptor: MockImageDescriptor | ((image: ImageRef) => MockImageDescriptor),
-): VisionChecker {
-  return async ({ image, checklist }) => {
-    const scene = typeof descriptor === 'function' ? descriptor(image) : descriptor
-    const present = new Set(scene.present.map(textKey))
-    const has = (item: CheckItem) => {
-      const keys = [item.phrase, item.description.en].filter((value): value is string => value !== undefined).map(textKey)
-      return keys.some(key => key.length > 0 && present.has(key))
-    }
-    return checklist.map(item => {
-      let status: VerdictStatus
-      switch (item.kind) {
-        case 'subject-absent': status = has(item) ? 'fail' : 'pass'; break
-        case 'no-text': status = scene.hasText === true ? 'fail' : 'pass'; break
-        case 'single-image': status = scene.isCollage === true ? 'fail' : 'pass'; break
-        default: status = has(item) ? 'pass' : 'fail'
-      }
-      return { itemId: item.id, status, evidence: `mock:${status}` }
-    })
-  }
+  return `${compiledPrompt}\n\n[Corrective regeneration — requested by the user: the previous image did not meet these items; fix only these, keep everything else]\n${block}`
 }

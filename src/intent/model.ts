@@ -113,8 +113,8 @@ export interface PromptRecord {
   createdAt: number
   /** Attachment ids produced from this prompt, filled after generation. */
   attachmentIds?: string[]
-  /** E1 post-generation verification record, filled when verification runs. */
-  verification?: import('./verify.js').VerificationRecord
+  /** E1 user review of the generated image, filled when the user marks its checklist. */
+  review?: import('./verify.js').UserReview
 }
 
 /** The whole per-session document persisted by the Host. */
