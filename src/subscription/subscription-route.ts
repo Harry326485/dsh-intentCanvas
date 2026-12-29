@@ -29,13 +29,13 @@ export function registerSubscriptionRoutes(ctx: Context, manager: SubscriptionMa
     kind: 'exact',
     path: SUBSCRIPTION_LOGIN_ROUTE,
     handler: (req, res) => { void serveLogin(req, res, manager) },
-  }, admission)), 'dsh-image-gen: subscription login route')
+  }, admission)), 'intent-canvas: subscription login route')
 
   ctx.effect(() => ctx.webServer.register(withWebAdmission({
     kind: 'exact',
     path: SUBSCRIPTION_STATUS_ROUTE,
     handler: (req, res) => { void serveStatus(req, res, manager) },
-  }, admission)), 'dsh-image-gen: subscription status route')
+  }, admission)), 'intent-canvas: subscription status route')
 }
 
 async function serveLogin(req: IncomingMessage, res: ServerResponse, manager: SubscriptionManager): Promise<void> {

@@ -27,9 +27,22 @@ describe('probe targets', () => {
     expect(target.headers).toEqual({ 'x-goog-api-key': 'gem-key' })
   })
 
-  it('falls back to the official Google models URL without a configured endpoint', () => {
-    const target = probeTarget('google', {}, undefined)
-    expect(target.url).toBe('https://generativelanguage.googleapis.com/v1beta/models')
+  it('probes Vertex express keys with a cheap countTokens call on the selected model', () => {
+    const target = probeTarget('google', {}, 'express-key')
+    expect(target.url).toBe('https://aiplatform.googleapis.com/v1beta1/publishers/google/models/gemini-nano-banana-3:countTokens')
+    expect(target.headers).toMatchObject({ 'x-goog-api-key': 'express-key', 'content-type': 'application/json' })
+    expect(JSON.parse(target.body ?? '{}')).toMatchObject({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }] })
+  })
+
+  it('probes project-scoped Vertex keys through the publisher-model list', () => {
+    const target = probeTarget('google', { googleProject: 'demo-project' }, 'vertex-key')
+    expect(target.url).toBe('https://aiplatform.googleapis.com/v1beta1/publishers/google/models')
+    expect(target.body).toBeUndefined()
+  })
+
+  it('probes a custom Vertex proxy through the model list', () => {
+    const target = probeTarget('google', { googleBackend: 'vertex', googleEndpoint: 'https://relay.example/v1beta1' }, 'proxy-key')
+    expect(target.url).toBe('https://relay.example/v1beta1/publishers/google/models')
   })
 
   it.each(['https://relay.example/proxy/v1beta', 'https://relay.example/proxy/v1beta/models/gemini:generateContent'])('pulls models from a native Google base at %s', googleEndpoint => {
@@ -114,6 +127,16 @@ describe('probe classification', () => {
   it('maps 401 and 403 to the unauthorized reason', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('denied', { status: 403 })))
     await expect(probeProviderConnection('google', {}, 'bad-key')).resolves.toEqual({ ok: false, reason: 'unauthorized' })
+  })
+
+  it('probes Vertex express keys with POST countTokens and treats a 2xx as connected', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"totalTokens":1}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(probeProviderConnection('google', {}, 'express-key')).resolves.toEqual({ ok: true })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://aiplatform.googleapis.com/v1beta1/publishers/google/models/gemini-nano-banana-3:countTokens')
+    expect(init.method).toBe('POST')
+    expect(init.headers).toMatchObject({ 'x-goog-api-key': 'express-key' })
   })
 
   it('redacts the API key from error bodies', async () => {
@@ -273,6 +296,7 @@ describe('google model pull', () => {
     const ids = parseGoogleModelIds({
       models: [
         { name: 'models/gemini-3.1-flash-image' },
+        { name: 'models/gemini-nano-banana-3' },
         { name: 'models/imagen-4.0-generate-001' },
         { name: 'models/gemini-2.5-pro' },
         { name: 'models/gemini-2.5-flash' },
@@ -282,12 +306,24 @@ describe('google model pull', () => {
     })
     expect(ids).toEqual([
       'gemini-3.1-flash-image',
+      'gemini-nano-banana-3',
       'imagen-4.0-generate-001',
       'gemini-2.5-pro',
       'gemini-2.5-flash',
       'text-embedding-004',
     ])
-    expect(filterImageModelIds(ids)).toEqual(['gemini-3.1-flash-image', 'imagen-4.0-generate-001'])
+    expect(filterImageModelIds(ids)).toEqual(['gemini-3.1-flash-image', 'gemini-nano-banana-3', 'imagen-4.0-generate-001'])
+  })
+
+  it('reads Vertex publisherModels and keeps the Nano Banana 3 id', () => {
+    const ids = parseGoogleModelIds({
+      publisherModels: [
+        { name: 'publishers/google/models/gemini-nano-banana-3' },
+        { name: 'publishers/google/models/gemini-3.8-flash' },
+      ],
+    })
+    expect(ids).toEqual(['gemini-nano-banana-3', 'gemini-3.8-flash'])
+    expect(filterImageModelIds(ids)).toEqual(['gemini-nano-banana-3'])
   })
 
   it('tolerates malformed payloads and non-model responses', () => {
@@ -312,7 +348,7 @@ describe('google model pull', () => {
       }), { status: 200 })
     })
     vi.stubGlobal('fetch', fetchMock)
-    const result = await fetchGoogleImageModels({}, 'gem-key')
+    const result = await fetchGoogleImageModels({ googleBackend: 'gemini' }, 'gem-key')
     expect(result).toEqual({ ok: true, models: ['gemini-3.1-flash-image', 'imagen-4.0-generate-001'] })
     const calledUrl = String(fetchMock.mock.calls[0][0])
     expect(calledUrl).toContain('generativelanguage.googleapis.com/v1beta/models')
@@ -336,7 +372,7 @@ describe('google model pull', () => {
     await new Promise<void>(resolve => source.listen(0, '127.0.0.1', resolve))
     const sourceUrl = `http://127.0.0.1:${(source.address() as AddressInfo).port}/v1beta`
     try {
-      await expect(fetchGoogleImageModels({ googleNative: true, googleEndpoint: sourceUrl }, 'gem-secret')).rejects.toThrow()
+      await expect(fetchGoogleImageModels({ googleBackend: 'gemini', googleNative: true, googleEndpoint: sourceUrl }, 'gem-secret')).rejects.toThrow()
       expect(redirectedRequests).toBe(0)
     } finally {
       await new Promise<void>(resolve => source.close(() => resolve()))
@@ -347,12 +383,39 @@ describe('google model pull', () => {
   it('classifies missing keys and auth failures like the probe does', async () => {
     await expect(fetchGoogleImageModels({}, undefined)).resolves.toEqual({ ok: false, reason: 'missing-key' })
     vi.stubGlobal('fetch', vi.fn(async () => new Response('denied', { status: 403 })))
-    await expect(fetchGoogleImageModels({}, 'bad-key')).resolves.toEqual({ ok: false, reason: 'unauthorized' })
+    await expect(fetchGoogleImageModels({ googleBackend: 'gemini' }, 'bad-key')).resolves.toEqual({ ok: false, reason: 'unauthorized' })
   })
 
   it('returns an empty success when nothing image-capable is listed', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{"models":[{"name":"models/gemini-2.5-pro"}]}', { status: 200 })))
-    await expect(fetchGoogleImageModels({}, 'gem-key')).resolves.toEqual({ ok: true, models: [] })
+    await expect(fetchGoogleImageModels({ googleBackend: 'gemini' }, 'gem-key')).resolves.toEqual({ ok: true, models: [] })
+  })
+
+  it('pulls Vertex publisher models and reports the Nano Banana 3 id', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      publisherModels: [
+        { name: 'publishers/google/models/gemini-nano-banana-3' },
+        { name: 'publishers/google/models/gemini-3.8-flash' },
+      ],
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await fetchGoogleImageModels({ googleBackend: 'vertex', googleProject: 'demo-project' }, 'vertex-key')
+    expect(result).toEqual({ ok: true, models: ['gemini-nano-banana-3'] })
+    expect(String(fetchMock.mock.calls[0][0])).toContain('https://aiplatform.googleapis.com/v1beta1/publishers/google/models')
+    const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>
+    expect(headers['x-goog-api-key']).toBe('vertex-key')
+  })
+
+  it('offers the documented Vertex image catalog when a key cannot list publisher models', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('listing not enabled', { status: 404 })))
+    const result = await fetchGoogleImageModels({ googleBackend: 'vertex' }, 'vertex-key')
+    expect(result).toMatchObject({ ok: true, models: expect.arrayContaining(['gemini-nano-banana-3']) })
+  })
+
+  it('offers the documented catalog when an express key is not allowed to list publisher models', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('denied', { status: 403 })))
+    const result = await fetchGoogleImageModels({ googleBackend: 'vertex' }, 'express-key')
+    expect(result).toMatchObject({ ok: true, models: expect.arrayContaining(['gemini-nano-banana-3']) })
   })
 
   it('rejects model pulls for ComfyUI, which has no model catalog', async () => {
@@ -424,7 +487,7 @@ describe('google model pull', () => {
     const server = createServer((req, res) => {
       void serveTestConnection(req, res, {
         resolveKey: async () => 'gem-key',
-        config: () => ({}),
+        config: () => ({ googleBackend: 'gemini' }),
       }).catch(() => { res.statusCode = 500; res.end() })
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))

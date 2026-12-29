@@ -51,7 +51,7 @@ describe('promoted image result conversation node', () => {
       step: 1,
       message: { source: { callId: 'call-1' }, content: [] },
       meta: {
-        kind: 'dsh-image-gen',
+        kind: 'intent-canvas',
         attachment,
         prompt: 'a promoted image',
         provider: 'google',
@@ -187,7 +187,7 @@ describe('ptc dispatch image results (#38)', () => {
     expect(definition.match({ ...dispatchEvent, data: { ...dispatchEvent.data, content: [{ type: 'image', attachment: { attachmentId: 'sha256:x' } }] } })).toBeNull()
     expect(definition.match({ ...dispatchEvent, data: { ...dispatchEvent.data, subCallId: '' } })).toBeNull()
     // Turn-less non-dispatch events stay ignored exactly as before.
-    expect(definition.match({ type: 'tool/result', seq: 20, data: { meta: { kind: 'dsh-image-gen' } } })).toBeNull()
+    expect(definition.match({ type: 'tool/result', seq: 20, data: { meta: { kind: 'intent-canvas' } } })).toBeNull()
   })
 
   it('builds a card node from the dispatch alone, recovering fields from the fixed summary text', () => {

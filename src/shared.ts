@@ -2,7 +2,7 @@
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 
 /** Browser route used by the generated-image card. */
-export const IMAGE_ROUTE = '/plugins/dsh-image-gen/image'
+export const IMAGE_ROUTE = '/plugins/intent-canvas/image'
 
 /** Encode a durable image reference for the cacheable GET form of IMAGE_ROUTE. */
 export function encodeImageRef(ref: ImageAttachmentRef): string {
@@ -46,41 +46,41 @@ export function vaultUrlFor(key: string, mediaType?: string): string {
   return mediaType === undefined ? base : base + '&mediaType=' + encodeURIComponent(mediaType)
 }
 /** Browser route that uploads user-picked images as DSH attachments. */
-export const IMPORT_ROUTE = '/plugins/dsh-image-gen/import'
+export const IMPORT_ROUTE = '/plugins/intent-canvas/import'
 /** Browser route used for deleting generated images and workspace files. */
-export const DELETE_ROUTE = '/plugins/dsh-image-gen/delete'
+export const DELETE_ROUTE = '/plugins/intent-canvas/delete'
 /** Same-origin route used by the browser image workbench. */
-export const STUDIO_ROUTE = '/plugins/dsh-image-gen/studio'
+export const STUDIO_ROUTE = '/plugins/intent-canvas/studio'
 /** Same-origin route for built-in prompt inspiration metadata and images. */
-export const INSPIRATION_ROUTE = '/plugins/dsh-image-gen/inspiration'
+export const INSPIRATION_ROUTE = '/plugins/intent-canvas/inspiration'
 /** Browser route used for saving generated images to workspace on demand. */
-export const SAVE_WORKSPACE_ROUTE = '/plugins/dsh-image-gen/save-workspace'
+export const SAVE_WORKSPACE_ROUTE = '/plugins/intent-canvas/save-workspace'
 /** Browser route that streams a ZIP export of the selected gallery images. */
-export const ZIP_ROUTE = '/plugins/dsh-image-gen/zip'
+export const ZIP_ROUTE = '/plugins/intent-canvas/zip'
 /** Browser route that serves host-rendered gallery thumbnails. */
-export const THUMB_ROUTE = '/plugins/dsh-image-gen/thumb'
-export const PREVIEW_ROUTE = '/plugins/dsh-image-gen/preview'
-export const VAULT_ROUTE = '/plugins/dsh-image-gen/vault'
-export const VAULT_REFS_ROUTE = '/plugins/dsh-image-gen/vault-refs'
-export const VAULT_DELETE_ROUTE = '/plugins/dsh-image-gen/vault-delete'
-export const ZIP_PROGRESS_ROUTE = '/plugins/dsh-image-gen/zip/progress'
-export const ZIP_CANCEL_ROUTE = '/plugins/dsh-image-gen/zip/cancel'
-export const STORAGE_STATS_ROUTE = '/plugins/dsh-image-gen/storage-stats'
+export const THUMB_ROUTE = '/plugins/intent-canvas/thumb'
+export const PREVIEW_ROUTE = '/plugins/intent-canvas/preview'
+export const VAULT_ROUTE = '/plugins/intent-canvas/vault'
+export const VAULT_REFS_ROUTE = '/plugins/intent-canvas/vault-refs'
+export const VAULT_DELETE_ROUTE = '/plugins/intent-canvas/vault-delete'
+export const ZIP_PROGRESS_ROUTE = '/plugins/intent-canvas/zip/progress'
+export const ZIP_CANCEL_ROUTE = '/plugins/intent-canvas/zip/cancel'
+export const STORAGE_STATS_ROUTE = '/plugins/intent-canvas/storage-stats'
 /** Browser route the settings card probes provider connectivity through. */
-export const TEST_CONNECTION_ROUTE = '/plugins/dsh-image-gen/test'
+export const TEST_CONNECTION_ROUTE = '/plugins/intent-canvas/test'
 /** Non-secret settings capability probe, available even when the host cannot serve a form. */
-export const SETTINGS_HEALTH_ROUTE = '/plugins/dsh-image-gen/settings-health'
+export const SETTINGS_HEALTH_ROUTE = '/plugins/intent-canvas/settings-health'
 
 export interface SettingsHealth {
   settings: 'unavailable' | 'legacy' | 'live'
   liveSchema: boolean
 }
 /** Browser route the workbench infinite canvas pushes live state through. */
-export const CANVAS_STATE_ROUTE = '/plugins/dsh-image-gen/canvas-state'
+export const CANVAS_STATE_ROUTE = '/plugins/intent-canvas/canvas-state'
 /** Upload a selected canvas original to the host attachment store. */
-export const CANVAS_ASSET_ROUTE = '/plugins/dsh-image-gen/canvas-asset'
-export const SUBSCRIPTION_LOGIN_ROUTE = '/plugins/dsh-image-gen/subscription-login'
-export const SUBSCRIPTION_STATUS_ROUTE = '/plugins/dsh-image-gen/subscription-status'
+export const CANVAS_ASSET_ROUTE = '/plugins/intent-canvas/canvas-asset'
+export const SUBSCRIPTION_LOGIN_ROUTE = '/plugins/intent-canvas/subscription-login'
+export const SUBSCRIPTION_STATUS_ROUTE = '/plugins/intent-canvas/subscription-status'
 
 /** Coarse model-facing kind of one shape on the workbench infinite canvas. */
 export type CanvasNodeKind = 'image' | 'draw' | 'text' | 'note' | 'geo' | 'arrow' | 'frame' | 'other'
@@ -183,19 +183,32 @@ export interface CanvasStatePush {
   updatedAt: number
 }
 
-/** Namespace persisted through DSH Settings. */
-export const IMAGE_GENERATION_NAMESPACE = 'image-generation'
-
 /**
- * Loader entry id of this plugin's composition entry (see cordis.patch.yml).
- * DSH 0.1.7 serves a plugin's settings under its entry id as the namespace,
- * so browser-side reads/writes bind `configForms` to this id.
+ * Loader row id of this plugin's composition entry (see cordis.patch.yml).
+ *
+ * DSH serves a plugin's settings under this row id, so browser-side reads and
+ * writes bind `configForms` to it, and the legacy `installSection` path uses the
+ * same string as its namespace. It MUST equal the patch row id: a stale value
+ * here silently degrades the settings card to read-only, which makes every
+ * endpoint and key field uneditable without any error.
  */
-export const IMAGE_GENERATION_ENTRY_ID = 'image-gen'
+export const IMAGE_GENERATION_ENTRY_ID = 'intent-canvas'
+
+/** Namespace persisted through DSH Settings; kept identical to the row id. */
+export const IMAGE_GENERATION_NAMESPACE = IMAGE_GENERATION_ENTRY_ID
 
 /** Supported providers. */
-export const IMAGE_PROVIDERS = ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub'] as const
+export const IMAGE_PROVIDERS = ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub', 'mock'] as const
 export type ImageProvider = typeof IMAGE_PROVIDERS[number]
+
+/**
+ * The offline provider. It draws a deterministic PNG that encodes the compiled
+ * prompt, so the full IntentCanvas loop runs with no credential at all: tag
+ * editing, prompt compilation, tool call, attachment, gallery, provenance.
+ * It is declared last so a configured cloud provider stays the natural default.
+ */
+export const MOCK_PROVIDER = 'mock' as const
+export type MockProvider = typeof MOCK_PROVIDER
 
 /**
  * Providers that generate through a logged-in subscription account instead
@@ -403,6 +416,7 @@ export const PROVIDER_DISPLAY_NAMES: Record<ImageProvider, string> = {
   'chatgpt-sub': 'ChatGPT 订阅',
   'grok-sub': 'Grok 订阅',
   'google-sub': 'Google 订阅',
+  mock: 'IntentCanvas Mock（离线）',
 }
 
 /** Display names for the subscription providers, separate from the BYOK table. */
@@ -543,8 +557,24 @@ export interface StudioGenerateResponse extends StudioGeneratedItem {
   errors?: Array<{ index: number; message: string }> | undefined
 }
 
+/**
+ * Google backends:
+ * - `vertex`: Vertex AI with an API key (the default). API-key calls use the
+ *   global `aiplatform.googleapis.com` generateContent endpoint. An empty
+ *   `googleProject` selects Vertex AI express mode (API key only); a project
+ *   selects the standard project-scoped path.
+ * - `gemini`: the Gemini Developer API at generativelanguage.googleapis.com
+ *   (Interactions by default, or native generateContent).
+ */
+export const GOOGLE_BACKENDS = ['vertex', 'gemini'] as const
+export type GoogleBackend = typeof GOOGLE_BACKENDS[number]
+
 /** Default endpoints and base URLs. */
-export const DEFAULT_GOOGLE_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+export const DEFAULT_GOOGLE_ENDPOINT = 'https://aiplatform.googleapis.com/v1beta1'
+/** Endpoint written by releases that only knew the project-scoped Vertex path. */
+export const LEGACY_GOOGLE_ENDPOINT = 'https://aiplatform.googleapis.com/v1'
+export const DEFAULT_GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+export const DEFAULT_GOOGLE_LOCATION = 'global'
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 export const DEFAULT_SEEDREAM_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3'
 export const DEFAULT_DASHSCOPE_ENDPOINT = 'https://dashscope.aliyuncs.com/api/v1'
@@ -554,6 +584,29 @@ export const DEFAULT_COMFYUI_BASE_URL = 'http://127.0.0.1:8188'
 export const DEFAULT_COMFYUI_TIMEOUT_MS = 300_000
 export const DEFAULT_COMFYUI_WORKFLOW_LABEL = 'API workflow'
 export const MAX_COMFYUI_WORKFLOW_BYTES = 5 * 1024 * 1024
+
+/**
+ * Resolve which Google API a config targets. New configs store `googleBackend`
+ * explicitly. Configs written before Vertex support existed have no such field:
+ * keep them on the Gemini Developer API when they carry a non-Vertex endpoint,
+ * so an existing Gemini or relay setup does not silently switch backends.
+ */
+export function googleBackendOf(config: { googleBackend?: GoogleBackend; googleEndpoint?: string }): GoogleBackend {
+  if (config.googleBackend === 'vertex' || config.googleBackend === 'gemini') return config.googleBackend
+  const endpoint = config.googleEndpoint?.trim() ?? ''
+  if (endpoint.length === 0 || endpoint === DEFAULT_GOOGLE_ENDPOINT || endpoint.startsWith('https://aiplatform.googleapis.com/')) return 'vertex'
+  return 'gemini'
+}
+
+/**
+ * Resolve the Vertex base, treating an empty value and the previous default as
+ * the current v1beta1 default. Express mode is served from the same global
+ * host with `/v1beta1/publishers/google/models/<model>:generateContent`.
+ */
+export function normalizeGoogleEndpoint(endpoint: string | undefined): string {
+  const trimmed = endpoint?.trim() ?? ''
+  return trimmed.length === 0 || trimmed === LEGACY_GOOGLE_ENDPOINT ? DEFAULT_GOOGLE_ENDPOINT : trimmed
+}
 
 /** Content types Ark's Seedream endpoint can return. */
 export const ARK_OUTPUT_FORMATS = ['png', 'jpeg'] as const
@@ -606,7 +659,7 @@ export function arkOutputBody(
 }
 
 /** Default model names. */
-export const DEFAULT_GOOGLE_MODEL = 'gemini-3.1-flash-image'
+export const DEFAULT_GOOGLE_MODEL = 'gemini-nano-banana-3'
 export const DEFAULT_OPENAI_MODEL = 'gpt-image-2'
 export const DEFAULT_SEEDREAM_MODEL = 'doubao-seedream-5-0-260128'
 export const DEFAULT_DASHSCOPE_MODEL = 'qwen-image-3.0'
@@ -703,6 +756,8 @@ export const DEFAULT_MODELS: Record<ImageProvider, string> = {
   'chatgpt-sub': DEFAULT_SUBSCRIPTION_MODELS['chatgpt-sub'],
   'grok-sub': DEFAULT_SUBSCRIPTION_MODELS['grok-sub'],
   'google-sub': DEFAULT_SUBSCRIPTION_MODELS['google-sub'],
+  // The offline provider has one fixed pseudo-model.
+  mock: 'intent-canvas-mock',
 }
 
 export const DEFAULT_BASE_URLS: Record<ImageProvider, string> = {
@@ -719,4 +774,6 @@ export const DEFAULT_BASE_URLS: Record<ImageProvider, string> = {
   'chatgpt-sub': '',
   'grok-sub': '',
   'google-sub': '',
+  // The offline provider draws locally and never reaches the network.
+  mock: '',
 }

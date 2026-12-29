@@ -69,7 +69,7 @@ export async function putGalleryThumb(key: string, blob: Blob): Promise<void> {
       tx.onerror = () => reject(tx.error)
     })
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to cache gallery thumbnail:', err)
+    console.warn('[intent-canvas] Failed to cache gallery thumbnail:', err)
   }
 }
 

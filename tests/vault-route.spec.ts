@@ -100,10 +100,10 @@ describe('raw vault routes', () => {
     }
     try {
       apply(ctx as unknown as Context, { vaultEnabled: true, vaultDir: config.dir, saveToWorkspace: false })
-      const req = request('POST', '/plugins/dsh-image-gen/import', JSON.stringify({ images: [{ data: Buffer.from(data).toString('base64'), mediaType: 'image/png' }] }))
+      const req = request('POST', '/plugins/intent-canvas/import', JSON.stringify({ images: [{ data: Buffer.from(data).toString('base64'), mediaType: 'image/png' }] }))
       req.headers['x-dsh-vault-profile'] = 'profile-b-5678'
       const imported = new FakeResponse()
-      await routes.find(route => route.path === '/plugins/dsh-image-gen/import')!.handler(req, imported as unknown as ServerResponse)
+      await routes.find(route => route.path === '/plugins/intent-canvas/import')!.handler(req, imported as unknown as ServerResponse)
       expect(JSON.parse(imported.body().toString()).images[0].original.key).toBe(saved!.key)
       // An older empty snapshot may arrive after the server-side import claim.
       await serveVaultRefs(request('POST', '/', JSON.stringify({ profileId: 'profile-b-5678', keys: [] })), new FakeResponse() as unknown as ServerResponse, config)
@@ -117,7 +117,7 @@ describe('raw vault routes', () => {
     const config = await makeConfig()
     const saved = await saveOriginal(config, { data: new Uint8Array([9, 8, 7]), mediaType: 'image/png' })
     const res = new FakeResponse()
-    await serveVault(request('GET', '/plugins/dsh-image-gen/vault?key=' + saved!.key + '&mediaType=image%2Fpng'), res as unknown as ServerResponse, config)
+    await serveVault(request('GET', '/plugins/intent-canvas/vault?key=' + saved!.key + '&mediaType=image%2Fpng'), res as unknown as ServerResponse, config)
     expect(res.status).toBe(200)
     expect(res.headers['content-type']).toBe('image/png')
     expect(res.headers['cache-control']).toContain('immutable')
@@ -125,7 +125,7 @@ describe('raw vault routes', () => {
     expect(Array.from(res.body())).toEqual([9, 8, 7])
 
     const cached = new FakeResponse()
-    const req = request('GET', '/plugins/dsh-image-gen/vault?key=' + saved!.key)
+    const req = request('GET', '/plugins/intent-canvas/vault?key=' + saved!.key)
     ;(req.headers as Record<string, string>)['if-none-match'] = '"sha256:' + saved!.key + '"'
     await serveVault(req, cached as unknown as ServerResponse, config)
     expect(cached.status).toBe(304)
@@ -135,10 +135,10 @@ describe('raw vault routes', () => {
   it('rejects malformed keys and reports missing files', async () => {
     const config = await makeConfig()
     const bad = new FakeResponse()
-    await serveVault(request('GET', '/plugins/dsh-image-gen/vault?key=nope'), bad as unknown as ServerResponse, config)
+    await serveVault(request('GET', '/plugins/intent-canvas/vault?key=nope'), bad as unknown as ServerResponse, config)
     expect(bad.status).toBe(400)
     const missing = new FakeResponse()
-    await serveVault(request('GET', '/plugins/dsh-image-gen/vault?key=' + 'a'.repeat(64)), missing as unknown as ServerResponse, config)
+    await serveVault(request('GET', '/plugins/intent-canvas/vault?key=' + 'a'.repeat(64)), missing as unknown as ServerResponse, config)
     expect(missing.status).toBe(404)
   })
 
@@ -147,7 +147,7 @@ describe('raw vault routes', () => {
     const kept = await saveOriginal(config, { data: new Uint8Array([1]), mediaType: 'image/png' })
     const unreferenced = await saveOriginal(config, { data: new Uint8Array([2]), mediaType: 'image/png' })
     const res = new FakeResponse()
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [kept!.key] })), res as unknown as ServerResponse, config)
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [kept!.key] })), res as unknown as ServerResponse, config)
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body().toString())).toMatchObject({ removed: 0, bytes: 0 })
     expect(await readOriginal(config, kept!.key)).toBeDefined()
@@ -158,10 +158,10 @@ describe('raw vault routes', () => {
     const config = await makeConfig()
     const kept = await saveOriginal(config, { data: new Uint8Array([1]), mediaType: 'image/png' })
     const deleted = await saveOriginal(config, { data: new Uint8Array([2]), mediaType: 'image/png' })
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [kept!.key, deleted!.key] })), new FakeResponse() as unknown as ServerResponse, config)
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [kept!.key, deleted!.key] })), new FakeResponse() as unknown as ServerResponse, config)
 
     const res = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234',
       keys: [kept!.key],
       deleteKeys: [deleted!.key],
@@ -177,11 +177,11 @@ describe('raw vault routes', () => {
     const config = await makeConfig()
     const kept = await saveOriginal(config, { data: new Uint8Array([1]), mediaType: 'image/png' })
     const shared = await saveOriginal(config, { data: new Uint8Array([2]), mediaType: 'image/png' })
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [kept!.key, shared!.key] })), new FakeResponse() as unknown as ServerResponse, config)
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({ profileId: 'profile-b-5678', keys: [shared!.key] })), new FakeResponse() as unknown as ServerResponse, config)
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [kept!.key, shared!.key] })), new FakeResponse() as unknown as ServerResponse, config)
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({ profileId: 'profile-b-5678', keys: [shared!.key] })), new FakeResponse() as unknown as ServerResponse, config)
 
     const blocked = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234',
       keys: [kept!.key],
       deleteKeys: [shared!.key],
@@ -191,7 +191,7 @@ describe('raw vault routes', () => {
     expect(await readOriginal(config, shared!.key)).toBeDefined()
 
     const allowed = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-b-5678',
       keys: [],
       deleteKeys: [shared!.key],
@@ -204,7 +204,7 @@ describe('raw vault routes', () => {
     const config = await makeConfig()
     const original = await saveOriginal(config, { data: new Uint8Array([1]), mediaType: 'image/png' })
     const res = new FakeResponse()
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({ keys: [] })), res as unknown as ServerResponse, config)
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({ keys: [] })), res as unknown as ServerResponse, config)
     expect(res.status).toBe(200)
     expect(JSON.parse(res.body().toString())).toEqual({ removed: 0, bytes: 0 })
     expect(await readOriginal(config, original!.key)).toBeDefined()
@@ -214,14 +214,14 @@ describe('raw vault routes', () => {
     const config = await makeConfig()
     const old = await saveOriginal(config, { data: new Uint8Array([7]), mediaType: 'image/png' })
     const sync = new FakeResponse()
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [] })), sync as unknown as ServerResponse, config)
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({ profileId: 'profile-a-1234', keys: [] })), sync as unknown as ServerResponse, config)
     expect(sync.status).toBe(200)
 
     const registry = JSON.parse(await readFile(join(config.dir, '.refs.json'), 'utf8')) as { profiles: Record<string, { keys: string[] }> }
     expect(registry.profiles['legacy-vault'].keys).toContain(old!.key)
 
     const res = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234',
       keys: [],
       deleteKeys: [old!.key],
@@ -241,7 +241,7 @@ describe('raw vault routes', () => {
     const original = await saveOriginal(config, { data: new Uint8Array([1]), mediaType: 'image/png' })
     await writeFile(join(config.dir, '.refs.json'), '{not-json')
     const res = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234',
       keys: [],
       deleteKeys: [original!.key],
@@ -264,7 +264,7 @@ describe('raw vault routes', () => {
     } })
     await writeFile(join(config.dir, '.refs.json'), contents)
     const res = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234', keys: [], deleteKeys: [original!.key], confirm: true,
     })), res as unknown as ServerResponse, config)
     expect(res.status).toBe(409)
@@ -276,7 +276,7 @@ describe('raw vault routes', () => {
     const config = await makeConfig()
     const original = await saveOriginal(config, { data: new Uint8Array([3]), mediaType: 'image/png' })
     const res = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234', keys: [], deleteKeys: [original!.key], confirm: true,
     })), res as unknown as ServerResponse, config)
     expect(res.status).toBe(409)
@@ -286,7 +286,7 @@ describe('raw vault routes', () => {
   it('never acknowledges a new reference to an original removed by a racing deletion', async () => {
     const config = await makeConfig()
     const original = await saveOriginal(config, { data: new Uint8Array([8, 9]), mediaType: 'image/png' })
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({
       profileId: 'profile-a-1234', keys: [original!.key],
     })), new FakeResponse() as unknown as ServerResponse, config)
     let entered!: () => void, release!: () => void
@@ -300,11 +300,11 @@ describe('raw vault routes', () => {
       await resume
     }
     const deleted = new FakeResponse(), synced = new FakeResponse()
-    const deleting = serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    const deleting = serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234', keys: [], deleteKeys: [original!.key], confirm: true,
     })), deleted as unknown as ServerResponse, config)
     await held
-    const syncing = serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({
+    const syncing = serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({
       profileId: 'profile-b-5678', keys: [original!.key],
     })), synced as unknown as ServerResponse, config)
     release()
@@ -318,7 +318,7 @@ describe('raw vault routes', () => {
   it('retains the old registry and original if the atomic replacement fails', async () => {
     const config = await makeConfig()
     const original = await saveOriginal(config, { data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' })
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({
       profileId: 'profile-a-1234', keys: [original!.key],
     })), new FakeResponse() as unknown as ServerResponse, config)
     const previous = await readFile(join(config.dir, '.refs.json'), 'utf8')
@@ -326,7 +326,7 @@ describe('raw vault routes', () => {
       if (target === join(config.dir, '.refs.json')) throw Object.assign(new Error('file locked'), { code: 'EPERM' })
     }
     const res = new FakeResponse()
-    await serveVaultDelete(request('POST', '/plugins/dsh-image-gen/vault-delete', JSON.stringify({
+    await serveVaultDelete(request('POST', '/plugins/intent-canvas/vault-delete', JSON.stringify({
       profileId: 'profile-a-1234', keys: [], deleteKeys: [original!.key], confirm: true,
     })), res as unknown as ServerResponse, config)
     expect(res.status).toBe(409)
@@ -337,12 +337,12 @@ describe('raw vault routes', () => {
   it('refuses nonexistent new references without replacing the previous registry', async () => {
     const config = await makeConfig()
     const original = await saveOriginal(config, { data: new Uint8Array([4]), mediaType: 'image/png' })
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({
       profileId: 'profile-a-1234', keys: [original!.key],
     })), new FakeResponse() as unknown as ServerResponse, config)
     const previous = await readFile(join(config.dir, '.refs.json'), 'utf8')
     const res = new FakeResponse()
-    await serveVaultRefs(request('POST', '/plugins/dsh-image-gen/vault-refs', JSON.stringify({
+    await serveVaultRefs(request('POST', '/plugins/intent-canvas/vault-refs', JSON.stringify({
       profileId: 'profile-b-5678', keys: ['f'.repeat(64)],
     })), res as unknown as ServerResponse, config)
     expect(res.status).toBe(409)

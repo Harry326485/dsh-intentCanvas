@@ -15,7 +15,7 @@ function store<T>(initial: T) {
 
 function event(seq: number, id = 'image') {
   return { type: 'event', event: { type: 'tool/result', seq, data: { meta: {
-    kind: 'dsh-image-gen', prompt: 'a cat', provider: 'google', model: 'gemini', output: '1K',
+    kind: 'intent-canvas', prompt: 'a cat', provider: 'google', model: 'gemini', output: '1K',
     attachment: { attachmentId: `sha256:${id}`, mediaType: 'image/png', bytes: 8, width: 1, height: 1 },
   } } } }
 }

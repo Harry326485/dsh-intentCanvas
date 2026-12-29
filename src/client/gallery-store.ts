@@ -51,6 +51,15 @@ export interface GalleryItem {
   sourceAttachmentIds?: string[] | undefined
   /** Raw pre-normalization bytes, present only when the attachment layer changed the import. */
   original?: { key: string; bytes: number; mediaType: ImageMediaType } | undefined
+  /**
+   * IntentCanvas provenance: the prompt revision this image was generated from.
+   * Absent on imported or legacy images. The Host keeps the authoritative
+   * revision record; these two fields let the gallery show the link without a
+   * round trip. The object store is schemaless, so no version bump is needed.
+   */
+  intentRevision?: number | undefined
+  /** Intent tags that were active when this image was generated (labels only). */
+  intentTags?: string[] | undefined
 }
 
 const DB_NAME = 'dsh_image_gen_db'
@@ -206,7 +215,7 @@ function notifyListeners(): void {
     try {
       listener()
     } catch (err) {
-      console.error('[dsh-image-gen] Gallery listener error:', err)
+      console.error('[intent-canvas] Gallery listener error:', err)
     }
   }
 }
@@ -274,7 +283,7 @@ export async function saveGalleryItem(
     notifyListeners()
     return true
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to save gallery item to IndexedDB:', err)
+    console.warn('[intent-canvas] Failed to save gallery item to IndexedDB:', err)
     return false
   }
 }
@@ -308,7 +317,7 @@ export async function getGalleryItems(): Promise<GalleryItem[]> {
   try {
     return await readGalleryItems()
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to read gallery items from IndexedDB:', err)
+    console.warn('[intent-canvas] Failed to read gallery items from IndexedDB:', err)
     return []
   }
 }
@@ -351,7 +360,7 @@ export async function toggleFavoriteGalleryItem(id: string): Promise<boolean> {
     notifyListeners()
     return newStatus
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to toggle favorite item in IndexedDB:', err)
+    console.warn('[intent-canvas] Failed to toggle favorite item in IndexedDB:', err)
     return false
   }
 }
@@ -482,7 +491,7 @@ export async function clearGallery(): Promise<void> {
     void clearGalleryThumbs()
     notifyListeners()
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to clear gallery in IndexedDB:', err)
+    console.warn('[intent-canvas] Failed to clear gallery in IndexedDB:', err)
   }
 }
 
@@ -558,7 +567,7 @@ function notifyFavorites(): void {
     try {
       listener()
     } catch (err) {
-      console.error('[dsh-image-gen] Favorites listener error:', err)
+      console.error('[intent-canvas] Favorites listener error:', err)
     }
   }
 }
@@ -638,7 +647,7 @@ export async function saveFavoritePrompt(text: string): Promise<boolean> {
     notifyFavorites()
     return true
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to save favorite prompt:', err)
+    console.warn('[intent-canvas] Failed to save favorite prompt:', err)
     return false
   }
 }
@@ -650,7 +659,7 @@ export async function getFavoritePrompts(): Promise<FavoritePrompt[]> {
     const rows = await readAll<FavoritePrompt>(db, FAV_PROMPT_STORE)
     return rows.sort((a, b) => b.addedAt - a.addedAt)
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to read favorite prompts:', err)
+    console.warn('[intent-canvas] Failed to read favorite prompts:', err)
     return []
   }
 }
@@ -666,7 +675,7 @@ export async function deleteFavoritePrompt(id: string): Promise<void> {
     })
     notifyFavorites()
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to delete favorite prompt:', err)
+    console.warn('[intent-canvas] Failed to delete favorite prompt:', err)
   }
 }
 
@@ -691,7 +700,7 @@ export async function addFavoriteFolder(kind: 'image' | 'prompt', name: string):
     notifyFavorites()
     return folder
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to add favorite folder:', err)
+    console.warn('[intent-canvas] Failed to add favorite folder:', err)
     return null
   }
 }
@@ -703,7 +712,7 @@ export async function getFavoriteFolders(): Promise<FavoriteFolder[]> {
     const rows = await readAll<FavoriteFolder>(db, FAV_FOLDER_STORE)
     return rows.sort((a, b) => a.addedAt - b.addedAt)
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to read favorite folders:', err)
+    console.warn('[intent-canvas] Failed to read favorite folders:', err)
     return []
   }
 }
@@ -736,7 +745,7 @@ export async function deleteFavoriteFolder(id: string): Promise<void> {
     })
     notifyFavorites()
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to delete favorite folder:', err)
+    console.warn('[intent-canvas] Failed to delete favorite folder:', err)
   }
 }
 
@@ -759,7 +768,7 @@ async function moveFavorite(storeName: string, id: string, folderId: string | un
     if (ok) notifyFavorites()
     return ok
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to move favorite:', err)
+    console.warn('[intent-canvas] Failed to move favorite:', err)
     return false
   }
 }
@@ -790,7 +799,7 @@ export async function updateFavoritePrompt(id: string, text: string): Promise<bo
     if (ok) notifyFavorites()
     return ok
   } catch (err) {
-    console.warn('[dsh-image-gen] Failed to update favorite prompt:', err)
+    console.warn('[intent-canvas] Failed to update favorite prompt:', err)
     return false
   }
 }

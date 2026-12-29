@@ -1,6 +1,48 @@
+# Dependencies
 node_modules/
+.pnpm-store/
+
+# Build output (produced by `pnpm run build`)
 lib/
 *.tgz
-.DS_Store
-*.log
+*.tsbuildinfo
+
+# Test output
+coverage/
+.vitest/
+test-results/
+
+# Runtime state: the plugin's own session documents and the images the
+# image-gen workbench writes into a session workspace. Anchored to the repo
+# root so it cannot swallow the skills/intent-canvas/ source directory.
+/intent-canvas/
 .smoke-home/
+
+# Local benchmarks, generated artifacts, class reports, and agent skills
+# — never commit these to the public repository.
+/artifacts/
+/report/
+/.agents/
+/docs/AB_BENCHMARK_VISUAL_ANCHOR.zh.md
+/docs/BASELINE_COMPARISON.zh.md
+/docs/LIVE_MODELSCOPE_TEST.zh.md
+/docs/MIDTERM_RESEARCH_PLAN.zh.md
+/docs/MIDTERM_STUDY_KIT.zh.md
+/docs/midterm-observations-template.csv
+/docs/research-records-template.csv
+
+# Local environment and credentials — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

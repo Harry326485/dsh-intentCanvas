@@ -7,14 +7,17 @@ import { apply } from '../src/index.js'
 import { SETTINGS_HEALTH_ROUTE } from '../src/shared.js'
 import { withWebAdmission } from '../src/web-route.js'
 
-function harness(rejection: 401 | 403 | undefined) {
+function harness(rejection: 401 | 403 | undefined, legacyConnection = true) {
   const routes: WebRoute[] = []
   const requestRejection = vi.fn(() => rejection)
+  const connection = legacyConnection
+    ? { requestRejection }
+    : { admit: vi.fn(() => ({ peer: {} })) }
   const ctx = {
     tools: { register: vi.fn() },
     effect: (setup: () => unknown) => setup(),
     webServer: { register: (route: WebRoute) => { routes.push(route); return () => {} } },
-    connection: { requestRejection },
+    connection,
     credentials: { resolve: vi.fn(async () => ({ value: 'test-key' })) },
     inject: (services: readonly string[], callback: (owner: Context) => void) => {
       if (services.includes('webServer') || services.includes('connection')) callback(ctx)
@@ -82,5 +85,15 @@ describe('plugin web route admission', () => {
     await route!.handler(request(), res)
     expect(res.statusCode).toBe(200)
     expect(requestRejection).toHaveBeenCalledOnce()
+  })
+
+  it('skips the removed requestRejection hook when the host only exposes admit (DSH 0.3.0)', async () => {
+    const { routes, requestRejection } = harness(undefined, false)
+    const route = routes.find(route => route.path === SETTINGS_HEALTH_ROUTE)
+    expect(route).toBeDefined()
+    const res = response()
+    await route!.handler(request(), res)
+    expect(res.statusCode).toBe(200)
+    expect(requestRejection).not.toHaveBeenCalled()
   })
 })

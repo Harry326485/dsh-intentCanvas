@@ -116,6 +116,7 @@ const PILL_PROVIDER_LABELS: Record<'zh' | 'en', Record<ImageProvider, string>> =
     'chatgpt-sub': 'ChatGPT 订阅',
     'grok-sub': 'Grok 订阅',
     'google-sub': 'Google 订阅',
+    mock: 'Mock 离线',
   },
   en: {
     google: 'Gemini',
@@ -129,6 +130,7 @@ const PILL_PROVIDER_LABELS: Record<'zh' | 'en', Record<ImageProvider, string>> =
     'chatgpt-sub': 'ChatGPT Sub',
     'grok-sub': 'Grok Sub',
     'google-sub': 'Google Sub',
+    mock: 'Mock (offline)',
   },
 }
 
@@ -202,7 +204,7 @@ export function pillModelOptionsOf(provider: ImageProvider, value: PillSettings 
   return models
 }
 
-function pillTargetKey(provider: CloudImageProvider, channelId?: string): string {
+function pillTargetKey(provider: CloudImageProvider | 'mock', channelId?: string): string {
   return provider === 'openai-compat' ? `openai-compat:${channelId ?? 'default'}` : provider
 }
 

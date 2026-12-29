@@ -2,13 +2,13 @@
 
 <p><a href="providers.md">简体中文</a> · <strong>English</strong></p>
 
-Default models, endpoints, aspect ratios / quality tiers, and advanced configuration fields for each Provider. For the capability overview, see the [README](../README.en.md#provider-support).
+Default models, endpoints, aspect ratios / quality tiers, and advanced configuration fields for each Provider. For the capability overview, see the [README](../README.md#providers).
 
 ## Current default models and endpoints (all configurable)
 
 | Provider | Default model | Default Endpoint / Base URL |
 | :--- | :--- | :--- |
-| Google Gemini | `gemini-3.1-flash-image` | `https://generativelanguage.googleapis.com/v1beta/interactions` |
+| Google Gemini (Vertex AI) | `gemini-nano-banana-3` | `https://aiplatform.googleapis.com/v1beta1` (requests go to `/publishers/google/models/<model>:generateContent` without a project ID, or `/projects/<project>/locations/global/publishers/google/models/<model>:generateContent` with one) |
 | OpenAI Images | `gpt-image-2` | `https://api.openai.com/v1` |
 | OpenAI Compatible | Custom | Custom Base URL |
 | ByteDance Seedream | `doubao-seedream-5-0-260128` | `https://ark.cn-beijing.volces.com/api/v3` |
@@ -37,6 +37,7 @@ Default models, endpoints, aspect ratios / quality tiers, and advanced configura
 | Google subscription | auto · 1:1 · 3:2 · 2:3 · 4:3 · 3:4 · 4:5 · 5:4 · 16:9 · 9:16 · 21:9 | standard / HD (4K) |
 
 > An `auto` ratio lets the model pick the framing from the prompt; tiers the upstream dropped (e.g. Seedream 5.0's 1K) are never exposed.
+> Google defaults to **Vertex AI** on the plugin page (**Vertex AI (API key)**). Leave the Google Cloud project ID (`googleProject`) **empty** to use express mode: it needs only the Gemini platform API key and posts to `https://aiplatform.googleapis.com/v1beta1/publishers/google/models/<model>:generateContent`. With a project ID it uses the standard path `/projects/<project>/locations/global/publishers/google/models/<model>:generateContent` (the project needs billing and `aiplatform.googleapis.com` enabled, and the caller needs the Vertex AI User role); keep the location `global`. Requests use native `generateContent`, authenticate with the `x-goog-api-key` header, and store the key under the `GEMINI_API_KEY` credential reference. `gemini-nano-banana-3` is served only from Vertex AI's `global` location. The model supports 1K/2K/4K/8K; this plugin's workbench and tools expose 1K/2K/4K (8K exceeds the inline-attachment and default-timeout envelope). The **Google API** selector can also switch back to the Gemini Developer API (`googleBackend: gemini`); existing configs with a `generativelanguage.googleapis.com` or relay endpoint keep that backend automatically. The default base is `googleEndpoint: https://aiplatform.googleapis.com/v1beta1`; changing the model rebuilds the complete Vertex URL.
 > Google subscription discovers account projects with valid platform enums and includes the ordinary daily endpoint as a compatibility fallback. When discovery returns no project with `UNSUPPORTED_CLIENT`, it retries using the Antigravity client identity without automatically onboarding the account. If discovery still returns no project, the legacy compatibility project is still tried but is not cached as an actual account project. Generation failures retain redacted discovery, eligibility, and per-endpoint diagnostics instead of only the last 429. The subscription “Test connection” checks stored sign-in status; successful generation verifies image access for that account. A Code Assist `UNSUPPORTED_CLIENT` response alone does not establish that image generation is unavailable.
 > Studio exposes separate aspect ratio, resolution, and generation quality controls for OpenAI and compatible providers. Resolution labels show pixel dimensions. Comparison and regeneration preserve these separate parameters.
 > Official OpenAI size presets can be customized with `openaiSizes`, shaped as ratio → tier → pixels, e.g. `{ "16:9": { "2K": "2048x1152", "4K": "3840x2160" } }`. For the gpt-image-2 family, dimensions must be multiples of 16, the longest edge at most 3840, aspect ratio within 1:3–3:1, and total pixels within 655360–8294400. Outputs above 3686400 pixels have experimental upstream support. See the [official API reference](https://developers.openai.com/api/reference/resources/images/methods/generate). Older GPT Image models retain their three standard sizes.

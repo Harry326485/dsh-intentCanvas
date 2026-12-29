@@ -61,15 +61,15 @@ describe('thumbnail route', () => {
     expect(res.headers['cache-control']).toContain('immutable')
     expect(res.headers.etag).toBe('"' + VARIANT.variantId + '"')
     expect(res.body().toString()).toBe('webp-bytes')
-    expect(readImageRequest).toHaveBeenCalledWith(REF, { width: 320, height: 320, maxBytes: 96 * 1024 })
+    expect(readImageRequest).toHaveBeenCalledWith(REF, { width: 320, height: 320, maxImageBytes: 96 * 1024, imageTargetBytes: 96 * 1024 })
   })
 
   it('clamps the requested width', async () => {
     const readImageRequest = vi.fn(async () => VARIANT)
     await serveThumb(getRequest(thumbUrlFor(REF, 4096)), new FakeResponse() as unknown as ServerResponse, { readImageRequest })
-    expect(readImageRequest).toHaveBeenCalledWith(REF, { width: 1024, height: 1024, maxBytes: 96 * 1024 })
+    expect(readImageRequest).toHaveBeenCalledWith(REF, { width: 1024, height: 1024, maxImageBytes: 96 * 1024, imageTargetBytes: 96 * 1024 })
     await serveThumb(getRequest(thumbUrlFor(REF, 1)), new FakeResponse() as unknown as ServerResponse, { readImageRequest })
-    expect(readImageRequest).toHaveBeenLastCalledWith(REF, { width: 64, height: 64, maxBytes: 96 * 1024 })
+    expect(readImageRequest).toHaveBeenLastCalledWith(REF, { width: 64, height: 64, maxImageBytes: 96 * 1024, imageTargetBytes: 96 * 1024 })
   })
 
   it('answers 304 when the variant ETag matches', async () => {
@@ -87,7 +87,7 @@ describe('thumbnail route', () => {
 
   it('rejects malformed refs and non-GET methods', async () => {
     const bad = new FakeResponse()
-    await serveThumb(getRequest('/plugins/dsh-image-gen/thumb?ref=nope'), bad as unknown as ServerResponse, deps())
+    await serveThumb(getRequest('/plugins/intent-canvas/thumb?ref=nope'), bad as unknown as ServerResponse, deps())
     expect(bad.status).toBe(400)
     const post = new FakeResponse()
     await serveThumb({ method: 'POST', url: thumbUrlFor(REF), headers: { host: '127.0.0.1:8765' } } as unknown as IncomingMessage, post as unknown as ServerResponse, deps())

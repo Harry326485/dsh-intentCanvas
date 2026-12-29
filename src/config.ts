@@ -12,7 +12,9 @@ import {
   DEFAULT_COMFYUI_BASE_URL,
   DEFAULT_COMFYUI_TIMEOUT_MS,
   DEFAULT_COMFYUI_WORKFLOW_LABEL,
+  DEFAULT_GEMINI_ENDPOINT,
   DEFAULT_GOOGLE_ENDPOINT,
+  DEFAULT_GOOGLE_LOCATION,
   DEFAULT_GOOGLE_MODEL,
   DEFAULT_OPENAI_BASE_URL,
   DEFAULT_OPENAI_MODEL,
@@ -24,8 +26,10 @@ import {
   DEFAULT_ZHIPU_BASE_URL,
   DEFAULT_ZHIPU_MODEL,
   DASHSCOPE_API_KEY_ENV,
+  GOOGLE_BACKENDS,
   GOOGLE_API_KEY_ENV,
   IMAGE_PROVIDERS,
+  LEGACY_GOOGLE_ENDPOINT,
   OPENAI_API_KEY_ENV,
   OPENAI_COMPAT_API_KEY_ENV,
   SEEDREAM_API_KEY_ENV,
@@ -39,8 +43,12 @@ import {
   type ArkOutputFormat,
   type ArkOutputOptions,
   type ComfyUIWorkflowEntry,
+  type GoogleBackend,
   type ImageProvider,
+  googleBackendOf,
+  normalizeGoogleEndpoint,
 } from './shared.js'
+import { vertexGoogleEndpoint } from './google.js'
 
 export {
   ARK_BACKGROUND_MODES,
@@ -51,7 +59,9 @@ export {
   DEFAULT_COMFYUI_BASE_URL,
   DEFAULT_COMFYUI_TIMEOUT_MS,
   DEFAULT_COMFYUI_WORKFLOW_LABEL,
+  DEFAULT_GEMINI_ENDPOINT,
   DEFAULT_GOOGLE_ENDPOINT,
+  DEFAULT_GOOGLE_LOCATION,
   DEFAULT_GOOGLE_MODEL,
   DEFAULT_OPENAI_BASE_URL,
   DEFAULT_OPENAI_MODEL,
@@ -62,6 +72,7 @@ export {
   DEFAULT_ZHIPU_BASE_URL,
   DEFAULT_ZHIPU_MODEL,
   DASHSCOPE_API_KEY_ENV,
+  GOOGLE_BACKENDS,
   GOOGLE_API_KEY_ENV,
   IMAGE_PROVIDERS,
   OPENAI_API_KEY_ENV,
@@ -75,13 +86,14 @@ export {
   type ArkOutputFormat,
   type ArkOutputOptions,
   type ComfyUIWorkflowEntry,
+  type GoogleBackend,
   type ImageProvider,
 }
 
 /** Default workspace subfolder that receives generated image files. */
-export const DEFAULT_WORKSPACE_FOLDER = 'dsh-image-gen'
+export const DEFAULT_WORKSPACE_FOLDER = 'intent-canvas'
 
-/** Google tool-level controls. Aligned with gemini-3.1-flash-image's common set. */
+/** Google tool-level controls. Aligned with gemini-nano-banana-3's common set. */
 export const ASPECT_RATIOS = ['1:1', '3:2', '2:3', '4:3', '3:4', '4:5', '5:4', '16:9', '9:16', '21:9'] as const
 export const IMAGE_SIZES = ['1K', '2K', '4K'] as const
 export type AspectRatio = typeof ASPECT_RATIOS[number]
@@ -91,9 +103,15 @@ export type ImageSize = typeof IMAGE_SIZES[number]
 export interface Config {
   provider?: ImageProvider
   cloudTimeoutMs?: number
+  /** `vertex` (API key against aiplatform.googleapis.com) or `gemini` (Developer API). */
+  googleBackend?: GoogleBackend
   googleModel?: string
+  /** Google Cloud project id for the Vertex AI API-key endpoint. */
+  googleProject?: string
+  /** Vertex AI location. gemini-nano-banana-3 is served only from `global`. */
+  googleLocation?: string
   googleEndpoint?: string
-  /** Use Gemini generateContent instead of Interactions; opt-in for native-only gateways. */
+  /** Gemini Developer API only: use generateContent instead of Interactions. Vertex is always native. */
   googleNative?: boolean
   openaiBaseURL?: string
   openaiModel?: string
@@ -218,7 +236,12 @@ function volatile<T extends z>(schema: T): T {
 export const Config = z.object({
   provider: volatile(z.union(IMAGE_PROVIDERS).default('google')),
   cloudTimeoutMs: volatile(z.number().min(5_000).max(3_600_000).default(DEFAULT_CLOUD_TIMEOUT_MS)),
+  // No schema default on purpose: an older saved config with a Gemini/relay
+  // endpoint must still resolve to the Gemini backend. See googleBackendOf().
+  googleBackend: volatile(z.union(GOOGLE_BACKENDS)),
   googleModel: volatile(z.string().default(DEFAULT_GOOGLE_MODEL)),
+  googleProject: volatile(z.string().default('')),
+  googleLocation: volatile(z.string().default(DEFAULT_GOOGLE_LOCATION)),
   googleEndpoint: volatile(z.string().default(DEFAULT_GOOGLE_ENDPOINT)),
   googleNative: volatile(z.boolean().default(false)),
   openaiBaseURL: volatile(z.string().default(DEFAULT_OPENAI_BASE_URL)),
@@ -293,17 +316,18 @@ export function resolveProvider(config: Config):
   | { provider: 'comfyui'; baseURL: string; workflows: ComfyUIWorkflowEntry[]; workflow?: ComfyUIWorkflowEntry; timeoutMs: number }
   | { provider: 'chatgpt-sub'; model: string }
   | { provider: 'grok-sub'; model: string }
-  | { provider: 'google-sub'; model: string } {
+  | { provider: 'google-sub'; model: string }
+  | { provider: 'mock'; model: string } {
   switch (config.provider ?? 'google') {
     case 'openai': return { provider: 'openai', apiKeyEnv: OPENAI_API_KEY_ENV, model: config.openaiModel ?? DEFAULT_OPENAI_MODEL, baseURL: config.openaiBaseURL ?? DEFAULT_OPENAI_BASE_URL, imageSize: '1024x1024' }
     case 'openai-compat': {
       const baseURL = config.openaiCompatBaseURL?.trim()
       if (baseURL === undefined || baseURL.length === 0) {
-        throw new Error('OpenAI 兼容 provider requires a base URL; set it in Settings > Plugins > Image generation.')
+        throw new Error('OpenAI 兼容 provider requires a base URL; set it on the IntentCanvas plugin page (sidebar → Plugins → IntentCanvas).')
       }
       const model = config.openaiCompatModel?.trim()
       if (model === undefined || model.length === 0) {
-        throw new Error('OpenAI 兼容 provider requires a model name; set it in Settings > Plugins > Image generation.')
+        throw new Error('OpenAI 兼容 provider requires a model name; set it on the IntentCanvas plugin page (sidebar → Plugins → IntentCanvas).')
       }
       return { provider: 'openai-compat', apiKeyEnv: OPENAI_COMPAT_API_KEY_ENV, model, baseURL, imageSize: '1024x1024', editFormat: compatEditFormat(config), editExtra: config.openaiCompatEditExtra ?? {} }
     }
@@ -343,7 +367,26 @@ export function resolveProvider(config: Config):
     case 'chatgpt-sub': return { provider: 'chatgpt-sub', model: DEFAULT_SUBSCRIPTION_MODELS['chatgpt-sub'] }
     case 'grok-sub': return { provider: 'grok-sub', model: DEFAULT_SUBSCRIPTION_MODELS['grok-sub'] }
     case 'google-sub': return { provider: 'google-sub', model: DEFAULT_SUBSCRIPTION_MODELS['google-sub'] }
-    case 'google': return { provider: 'google', apiKeyEnv: GOOGLE_API_KEY_ENV, model: config.googleModel ?? DEFAULT_GOOGLE_MODEL, endpoint: config.googleEndpoint ?? DEFAULT_GOOGLE_ENDPOINT, native: config.googleNative === true, aspectRatio: '1:1', imageSize: '1K' }
+    case 'mock': return { provider: 'mock', model: 'intent-canvas-mock' }
+    case 'google': {
+      const model = config.googleModel?.trim() || DEFAULT_GOOGLE_MODEL
+      if (googleBackendOf(config) === 'gemini') {
+        // The schema fills googleEndpoint with the Vertex base for a config
+        // that never chose a Gemini endpoint. Treat that placeholder as empty
+        // so selecting the Developer API in Settings lands on its own URL.
+        const configured = config.googleEndpoint?.trim() ?? ''
+        const endpoint = configured.length === 0 || configured === DEFAULT_GOOGLE_ENDPOINT || configured === LEGACY_GOOGLE_ENDPOINT
+          ? DEFAULT_GEMINI_ENDPOINT
+          : configured
+        return { provider: 'google', apiKeyEnv: GOOGLE_API_KEY_ENV, model, endpoint, native: config.googleNative === true, aspectRatio: '1:1', imageSize: '1K' }
+      }
+      // Vertex AI API-key calls always use native generateContent: the
+      // Interactions API is not available to express-mode keys, and native
+      // generateContent covers both express and project-scoped keys.
+      const base = normalizeGoogleEndpoint(config.googleEndpoint)
+      const endpoint = vertexGoogleEndpoint(base, config.googleProject?.trim() ?? '', config.googleLocation?.trim() || DEFAULT_GOOGLE_LOCATION, model)
+      return { provider: 'google', apiKeyEnv: GOOGLE_API_KEY_ENV, model, endpoint, native: true, aspectRatio: '1:1', imageSize: '1K' }
+    }
   }
 }
 
@@ -390,6 +433,8 @@ export function withProviderOverrides(config: Config, provider?: ImageProvider, 
     case 'grok-sub': return base
     case 'google-sub': return base
     case 'comfyui': return base
+    // The offline provider has a single pseudo-model.
+    case 'mock': return base
   }
 }
 
@@ -430,7 +475,7 @@ export function selectComfyUIWorkflow(
   requested?: string,
 ): ComfyUIWorkflowEntry {
   if (active.workflow === undefined) {
-    throw new Error('ComfyUI image generation requires an imported workflow; import one in Settings > Plugins > Image generation.')
+    throw new Error('ComfyUI image generation requires an imported workflow; import one on the IntentCanvas plugin page (sidebar → Plugins → IntentCanvas).')
   }
   if (typeof requested !== 'string' || requested.trim().length === 0) return active.workflow
   const name = requested.trim()

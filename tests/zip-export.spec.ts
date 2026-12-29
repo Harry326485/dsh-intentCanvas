@@ -58,7 +58,7 @@ function formRequest(items: unknown[]): IncomingMessage {
   const stream = Readable.from([Buffer.from(body)]) as unknown as IncomingMessage
   Object.assign(stream, {
     method: 'POST',
-    url: '/plugins/dsh-image-gen/zip',
+    url: '/plugins/intent-canvas/zip',
     headers: { host: '127.0.0.1:8765', 'content-type': 'application/x-www-form-urlencoded' },
   })
   return stream
@@ -103,7 +103,7 @@ describe('zip export writer', () => {
   it('writes stored entries with correct CRC and an EOCD', async () => {
     const res = new FakeResponse()
     const writer = new ZipStreamWriter(res as unknown as ServerResponse)
-    const data = Buffer.from('hello dsh-image-gen')
+    const data = Buffer.from('hello intent-canvas')
     await writer.add('a.png', data)
     await writer.add('b.png', Buffer.from('second'))
     await writer.finish()

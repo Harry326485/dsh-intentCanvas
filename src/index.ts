@@ -1,7 +1,7 @@
 /** Multi-provider image-generation Bundle for DeepSeek Harness. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type {} from '@deepseek-ai/dsh-client-connection'
+import type { ConnectionTrustRequest } from '@deepseek-ai/dsh-client-connection'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { SettingsForms } from '@deepseek-ai/dsh-settings'
 import { defineTool, type ToolResult } from '@deepseek-ai/dsh-tools'
@@ -42,7 +42,13 @@ import { deleteImageFromWorkspace, getDshWorkspaceRoots, getDshWorkspacesFull, s
 import { xaiToolParameters } from './xai-params.js'
 import { compatRequestQuality, officialQualityOptions, validateOfficialSize } from './openai-output.js'
 import { imageToolContext } from './image-tool-context.js'
-import { withWebAdmission, type WebAdmission } from './web-route.js'
+import { withWebAdmission, type LegacyRequestRejection, type WebAdmission } from './web-route.js'
+import { renderMockImage } from './intent/mock-provider.js'
+import { IntentService } from './intent/service.js'
+import type { PromptRecord } from './intent/model.js'
+import { INTENT_ROUTE, serveIntent } from './intent/route.js'
+import { registerIntentTools, sessionIdOf } from './intent/tools.js'
+import { intentSystemContext, INTENT_RULES, sessionIdFromScope } from './intent/context.js'
 
 export { Config } from './config.js'
 export { IMAGE_ROUTE, DELETE_ROUTE, SAVE_WORKSPACE_ROUTE, imageAttachmentFromMeta } from './image-route.js'
@@ -52,7 +58,7 @@ export { INSPIRATION_ROUTE } from './shared.js'
 export { TEST_CONNECTION_ROUTE } from './shared.js'
 export { CANVAS_STATE_ROUTE } from './shared.js'
 
-export const name = 'dsh-image-gen'
+export const name = 'intent-canvas'
 export const inject = ['tools', 'attachments', 'credentials']
 
 interface GeneratedValue {
@@ -65,6 +71,12 @@ interface GeneratedValue {
   saveError?: string
   /** Concrete workflow seed, exposed by the ComfyUI provider for provenance. */
   seed?: number
+  /**
+   * IntentCanvas provenance, filled automatically by the generation path so
+   * the model never has to remember to record it: the prompt revision this
+   * image came from and the tags that were active when it was compiled.
+   */
+  intent?: { revision: number; tagVersion: number; tags: string[]; locked: string[] }
 }
 
 /** Capped prompt hits for the find_inspiration tool; `total` counts all matches. */
@@ -146,6 +158,23 @@ export function apply(ctx: Context, config: Config = {}): void {
   // Subscription image accounts: login flows, blob storage, refresh, and the
   // vendor wire calls. One instance per application; tokens stay host-side.
   const subscriptionManager = new SubscriptionManager(ctx)
+  // IntentCanvas: the per-session tag documents, the prompt compiler, and the
+  // provenance log. The tools, the HTTP panel route, and the system-prompt
+  // context all read this one object, so the conversation and the panel can
+  // never disagree about what the user's constraints are.
+  const intentService = new IntentService()
+  // Session ids whose tag cache was warmed, so the synchronous prompt context
+  // has data on the very first request of a resumed session.
+  const primedSessions = new Set<string>()
+  const primeSession = (sessionId: string | undefined): void => {
+    if (sessionId === undefined || primedSessions.has(sessionId)) return
+    primedSessions.add(sessionId)
+    void intentService.prime(sessionId).catch(error => {
+      primedSessions.delete(sessionId)
+      ctx.logger.warn('intent-canvas: failed to load session tags: ' + (error instanceof Error ? error.message : String(error)))
+    })
+  }
+  registerIntentTools(ctx, intentService, { locale: () => 'zh' })
   // Prompt contexts are synchronous, while credential and login reads are not.
   let configuredImageProviders: readonly string[] | undefined
   let imageContextRevision = 0
@@ -196,11 +225,11 @@ export function apply(ctx: Context, config: Config = {}): void {
       })
         .then(stats => {
           if (stats.removed > 0) {
-            ctx.logger.info('dsh-image-gen: pruned ' + String(stats.removed) + ' request-image variants (' + String(stats.freedBytes) + ' bytes)')
+            ctx.logger.info('intent-canvas: pruned ' + String(stats.removed) + ' request-image variants (' + String(stats.freedBytes) + ' bytes)')
           }
         })
         .catch((error: unknown) => {
-          ctx.logger.warn('dsh-image-gen: request-image cache prune failed: ' + (error instanceof Error ? error.message : String(error)))
+          ctx.logger.warn('intent-canvas: request-image cache prune failed: ' + (error instanceof Error ? error.message : String(error)))
         })
     }
     const startup = setTimeout(run, 30_000)
@@ -211,10 +240,19 @@ export function apply(ctx: Context, config: Config = {}): void {
       clearTimeout(startup)
       clearInterval(daily)
     }
-  }, 'dsh-image-gen: request image cache upkeep')
+  }, 'intent-canvas: request image cache upkeep')
   let webAdmission: WebAdmission | undefined
   ctx.inject(['connection'], (connectionCtx: Context) => {
-    webAdmission = request => connectionCtx.connection.requestRejection(request)
+    // DSH 0.3.0 removed the legacy requestRejection helper. Its webserver now
+    // runs connection.admit() through the webserver/authorize hook before any
+    // default-auth route handler is invoked, so a second admission check is
+    // unnecessary there. Keep the old hook only for hosts that still expose it.
+    const legacy = connectionCtx.connection as unknown as {
+      requestRejection?: (request: ConnectionTrustRequest) => LegacyRequestRejection
+    }
+    if (typeof legacy.requestRejection === 'function') {
+      webAdmission = request => legacy.requestRejection!(request)
+    }
   })
   // Every HTTP surface needs webServer, which only the web-app bundle (web,
   // desktop) provides; the headless, acp and sdk profiles have none. Mount the
@@ -225,23 +263,23 @@ export function apply(ctx: Context, config: Config = {}): void {
     webCtx.effect(() => register({
       kind: 'exact', path: SETTINGS_HEALTH_ROUTE,
       handler: (req, res) => serveSettingsHealth(req, res, settingsHealth()),
-    }), 'dsh-image-gen: settings health')
+    }), 'intent-canvas: settings health')
     webCtx.effect(() => register({
       kind: 'exact', path: IMAGE_ROUTE,
       handler: (req, res) => serveImage(req, res, { readImage: ref => ctx.attachments.readImage(ref) }),
-    }), 'dsh-image-gen: image route')
+    }), 'intent-canvas: image route')
     webCtx.effect(() => register({
       kind: 'exact', path: THUMB_ROUTE,
       handler: (req, res) => serveThumb(req, res, {
         readImageRequest: (ref, target, signal) => ctx.attachments.readImageRequest(ref, target, signal),
       }),
-    }), 'dsh-image-gen: thumbnail route')
+    }), 'intent-canvas: thumbnail route')
     webCtx.effect(() => register({
       kind: 'exact', path: PREVIEW_ROUTE,
       handler: (req, res) => servePreview(req, res, {
         readImageRequest: (ref, target, signal) => ctx.attachments.readImageRequest(ref, target, signal),
       }),
-    }), 'dsh-image-gen: preview route')
+    }), 'intent-canvas: preview route')
     webCtx.effect(() => register({
       kind: 'exact', path: IMPORT_ROUTE,
       handler: (req, res) => serveImport(req, res, {
@@ -251,11 +289,16 @@ export function apply(ctx: Context, config: Config = {}): void {
         // Warm the 320 px gallery tile while the import response is still fresh,
         // so the first gallery scroll hits the on-disk request-image cache.
         warmThumbnail: ref => {
-          void ctx.attachments.readImageRequest(ref, { width: 320, height: 320, maxBytes: 96 * 1024 }).catch(() => undefined)
+          void ctx.attachments.readImageRequest(ref, {
+            width: 320,
+            height: 320,
+            maxImageBytes: 96 * 1024,
+            imageTargetBytes: 96 * 1024,
+          }).catch(() => undefined)
         },
         saveOriginal: input => saveImportedOriginal(vaultConfig(), input, typeof req.headers['x-dsh-vault-profile'] === 'string' ? req.headers['x-dsh-vault-profile'] : undefined),
       }),
-    }), 'dsh-image-gen: import route')
+    }), 'intent-canvas: import route')
     webCtx.effect(() => register({
       kind: 'exact', path: ZIP_ROUTE,
       handler: (req, res) => serveZip(req, res, {
@@ -263,34 +306,34 @@ export function apply(ctx: Context, config: Config = {}): void {
         readVault: (key, mediaType) => readOriginal(vaultConfig(), key, mediaType),
         maxEntries: 2000,
       }),
-    }), 'dsh-image-gen: zip export route')
+    }), 'intent-canvas: zip export route')
     webCtx.effect(() => register({
       kind: 'exact', path: ZIP_PROGRESS_ROUTE,
       handler: (req, res) => serveZipProgress(req, res),
-    }), 'dsh-image-gen: zip progress route')
+    }), 'intent-canvas: zip progress route')
     webCtx.effect(() => register({
       kind: 'exact', path: ZIP_CANCEL_ROUTE,
       handler: (req, res) => serveZipCancel(req, res),
-    }), 'dsh-image-gen: zip cancel route')
+    }), 'intent-canvas: zip cancel route')
     webCtx.effect(() => register({
       kind: 'exact', path: VAULT_ROUTE,
       handler: (req, res) => serveVault(req, res, vaultConfig()),
-    }), 'dsh-image-gen: vault route')
+    }), 'intent-canvas: vault route')
     webCtx.effect(() => register({
       kind: 'exact', path: VAULT_REFS_ROUTE,
       handler: (req, res) => serveVaultRefs(req, res, vaultConfig()),
-    }), 'dsh-image-gen: vault refs route')
+    }), 'intent-canvas: vault refs route')
     webCtx.effect(() => register({
       kind: 'exact', path: VAULT_DELETE_ROUTE,
       handler: (req, res) => serveVaultDelete(req, res, vaultConfig()),
-    }), 'dsh-image-gen: vault delete route')
+    }), 'intent-canvas: vault delete route')
     webCtx.effect(() => register({
       kind: 'exact', path: STORAGE_STATS_ROUTE,
       handler: (req, res) => {
         const configured = current().requestCacheDir?.trim() ?? ''
         void serveStorageStats(req, res, { requestImagesRoot: configured.length > 0 ? configured : resolveRequestImageCacheDir() })
       },
-    }), 'dsh-image-gen: storage stats route')
+    }), 'intent-canvas: storage stats route')
     webCtx.effect(() => register({
       kind: 'exact', path: DELETE_ROUTE,
       handler: (req, res) => serveDelete(req, res, {
@@ -299,7 +342,7 @@ export function apply(ctx: Context, config: Config = {}): void {
           return deleteImageFromWorkspace(filePath, new Set([...knownWorkspaceRoots, ...discovered, process.cwd()]))
         },
       }),
-    }), 'dsh-image-gen: delete route')
+    }), 'intent-canvas: delete route')
     webCtx.effect(() => register({
       kind: 'exact', path: SAVE_WORKSPACE_ROUTE,
       handler: (req, res) => serveSaveWorkspace(req, res, {
@@ -323,7 +366,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         },
         isSaveEnabled: () => current().saveToWorkspace !== false,
       }),
-    }), 'dsh-image-gen: save workspace route')
+    }), 'intent-canvas: save workspace route')
     webCtx.effect(() => register({
       kind: 'exact', path: TEST_CONNECTION_ROUTE,
       handler: (req, res) => serveTestConnection(req, res, {
@@ -331,7 +374,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         config: () => current(),
         subscriptionManager,
       }),
-    }), 'dsh-image-gen: test connection route')
+    }), 'intent-canvas: test connection route')
     webCtx.effect(() => register({
       kind: 'exact', path: CANVAS_STATE_ROUTE,
       handler: (req, res) => serveCanvasState(req, res, {
@@ -340,14 +383,14 @@ export function apply(ctx: Context, config: Config = {}): void {
         maxBodyBytes: Math.ceil(ctx.attachments.imageLimits.maxImageBytes * 1.4) + 256 * 1024,
         maxImageBytes: ctx.attachments.imageLimits.maxImageBytes,
       }),
-    }), 'dsh-image-gen: canvas state route')
+    }), 'intent-canvas: canvas state route')
     webCtx.effect(() => register({
       kind: 'exact', path: CANVAS_ASSET_ROUTE,
       handler: (req, res) => serveCanvasAsset(req, res, {
         maxImageBytes: ctx.attachments.imageLimits.maxImageBytes,
         saveImage: image => ctx.attachments.saveImage(image),
       }),
-    }), 'dsh-image-gen: canvas asset route')
+    }), 'intent-canvas: canvas asset route')
   })
   // A few lines of live canvas context per model request. The service is an
   // optional dependency: hosts without dsh-system-prompt boot unchanged and
@@ -358,16 +401,40 @@ export function apply(ctx: Context, config: Config = {}): void {
       credentialCtx.on('credentials/reference-updated', () => { void refreshImageToolContext() })
       credentialCtx.on('credentials/record-updated', () => { void refreshImageToolContext() })
     })
-    promptCtx.effect(() => promptCtx.systemPrompt.context({
-      name: 'dsh-image-gen:image-defaults',
-      order: 59,
-      text: () => imageToolContext(current(), configuredImageProviders),
-    }), 'dsh-image-gen: image tool context')
-    promptCtx.effect(() => promptCtx.systemPrompt.context({
-      name: 'dsh-image-gen:canvas',
-      order: 60,
-      text: () => canvasMirror.digest(),
-    }), 'dsh-image-gen: canvas context')
+    // `context` and `section` arrived in different dsh-system-prompt
+    // generations, and a partial host may expose only one. Probe each rather
+    // than assume: a missing method must degrade the prompt text, never throw
+    // and take the whole plugin fiber down.
+    const systemPrompt = promptCtx.systemPrompt as {
+      context?: (entry: unknown) => () => void
+      section?: (entry: unknown) => () => void
+    }
+    if (typeof systemPrompt.context === 'function') {
+      promptCtx.effect(() => systemPrompt.context!({
+        name: 'intent-canvas:image-defaults',
+        order: 59,
+        text: () => imageToolContext(current(), configuredImageProviders),
+      }), 'intent-canvas: image tool context')
+      promptCtx.effect(() => systemPrompt.context!({
+        name: 'intent-canvas:canvas',
+        order: 60,
+        text: () => canvasMirror.digest(),
+      }), 'intent-canvas: canvas context')
+      // The tag digest changes with every edit; it is read per request so the
+      // model never works from a stale snapshot of the user's constraints.
+      promptCtx.effect(() => systemPrompt.context!({
+        name: 'intent-canvas:intent',
+        order: 58,
+        text: (assembly: { scope?: unknown }) => intentSystemContext(intentService, sessionIdFromScope(assembly?.scope)),
+      }), 'intent-canvas: intent tag context')
+    }
+    if (typeof systemPrompt.section === 'function') {
+      promptCtx.effect(() => systemPrompt.section!({
+        name: 'intent-canvas:rules',
+        order: 40,
+        text: INTENT_RULES,
+      }), 'intent-canvas: intent rules')
+    }
   })
   registerCanvasTools(ctx, canvasMirror, {
     // Materialization hook: view_canvas persists a screenshot only when the
@@ -375,8 +442,22 @@ export function apply(ctx: Context, config: Config = {}): void {
     // views, and dead screenshots never reach the disk.
     persistSelectionImage: image => ctx.attachments.saveImage({ data: image.data, mediaType: image.mediaType, name: 'canvas-selection' }),
   })
+  // Warm the tag cache whenever an agent starts, so the synchronous prompt
+  // context has the document on the first step of a resumed session too.
+  ctx.inject(['agents'], (agentsCtx: Context) => {
+    agentsCtx.effect(() => {
+      for (const agent of agentsCtx.agents.list()) primeSession(sessionIdFromScope(agent))
+      return agentsCtx.on('agent/created', payload => { primeSession(sessionIdFromScope(payload.agent)) })
+    }, 'intent-canvas: prime session tags')
+  })
   ctx.inject(['webServer'], (webCtx: Context) => {
     const register = (route: WebRoute) => webCtx.webServer.register(withWebAdmission(route, () => webAdmission))
+    // The IntentCanvas panel's own state channel. Same-origin only; the panel
+    // names its session and the Host stays the single writer of the document.
+    webCtx.effect(() => register({
+      kind: 'exact', path: INTENT_ROUTE,
+      handler: (req, res) => serveIntent(req, res, { service: intentService }),
+    }), 'intent-canvas: intent route')
     webCtx.effect(() => register({
       kind: 'exact', path: STUDIO_ROUTE,
       handler: (req, res) => serveStudio(req, res, {
@@ -397,7 +478,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         maxBodyBytes: Math.ceil(ctx.attachments.imageLimits.maxImageBytes * 1.4 * 5) + 256 * 1024,
         timeoutMs: current().cloudTimeoutMs ?? DEFAULT_CLOUD_TIMEOUT_MS,
       }),
-    }), 'dsh-image-gen: studio route')
+    }), 'intent-canvas: studio route')
     const serveInspiration = createInspirationRoute()
     webCtx.effect(() => register({
       kind: 'prefix', path: INSPIRATION_ROUTE,
@@ -406,14 +487,64 @@ export function apply(ctx: Context, config: Config = {}): void {
         req.url = originalUrl.startsWith(INSPIRATION_ROUTE) ? originalUrl.slice(INSPIRATION_ROUTE.length) || '/' : originalUrl
         return serveInspiration(req, res)
       },
-    }), 'dsh-image-gen: inspiration route')
+    }), 'intent-canvas: inspiration route')
   })
 
+  /**
+   * Stamp a generated image with the prompt revision it came from.
+   *
+   * Use the snapshot accepted before provider work, so later tag edits or
+   * identical prompts compiled during generation cannot change attribution.
+   */
+  const attachIntentProvenance = async (
+    value: GeneratedValue,
+    prompt: string,
+    exec: { agent?: { id?: string } },
+    record: PromptRecord,
+  ): Promise<GeneratedValue> => {
+    const sessionId = sessionIdOf(exec)
+    if (sessionId === undefined) return value
+    try {
+      if (record.prompt !== prompt) throw new Error('Prompt provenance does not match the generated image.')
+      await intentService.attachPromptImages(sessionId, record.revision, [String(value.attachment.attachmentId)])
+      // TODO(E1): present the tag-derived checklist (buildChecklist in
+      // src/intent/verify.ts) alongside the generated image so the USER can
+      // mark each item met/unmet, then store their marks via recordReview.
+      // If the user asks for a fix, buildCorrectivePrompt assembles the
+      // regeneration prompt from the items they marked unmet. Judging the
+      // image is the user's — never automate it with a model. Default OFF:
+      // no panel hook is wired yet, so generation behaviour is unchanged.
+      return {
+        ...value,
+        intent: {
+          revision: record.revision,
+          tagVersion: record.tagVersion,
+          tags: record.tags.filter(tag => record.tagIds.includes(tag.id)).map(tag => tag.label),
+          locked: record.tags.filter(tag => record.lockedTagIds.includes(tag.id)).map(tag => tag.label),
+        },
+      }
+    } catch (error) {
+      // Provenance must never fail a generation that already succeeded.
+      ctx.logger.warn('intent-canvas: failed to record image provenance: ' + (error instanceof Error ? error.message : String(error)))
+      return value
+    }
+  }
+
   /** Per-item generation request shared by generate_image and generate_images. */
-  const generateSingle = async (rawArgs: SingleGenerationArgs, exec: { agent?: { session: { header: { cwd?: string } } }; signal: AbortSignal }): Promise<GeneratedValue> => {
+  const generateSingle = async (
+    rawArgs: SingleGenerationArgs,
+    exec: { agent?: { session: { header: { cwd?: string }; deriveMessages?: () => readonly import('@deepseek-ai/dsh-llm').Message[] } }; signal: AbortSignal },
+    styleAnchorAttachmentId?: string,
+  ): Promise<GeneratedValue> => {
     const args = cleanImageToolArgs(rawArgs)
     const requestConfig = configForToolCall(current(), providerOverrideOf(args.provider), args.channel)
     const active = resolveProvider(withProviderOverrides(requestConfig, providerOverrideOf(args.provider), args.model))
+    if (active.provider === 'mock') {
+      // Offline provider: draw the prompt itself so the pipeline is observable
+      // with no credential. The prompt hash is the provenance stamp.
+      const image = renderMockImage({ prompt: args.prompt })
+      return saveGenerated(ctx, image, 'mock', active.model, `mock seed ${image.seed}`, current(), exec, knownWorkspaceRoots)
+    }
     if (active.provider === 'comfyui') {
       const workflow = selectComfyUIWorkflow(active, args.workflow)
       const generated = await generateComfyUIImage({
@@ -444,7 +575,26 @@ export function apply(ctx: Context, config: Config = {}): void {
     if (active.provider === 'google') {
       const aspectRatio = (args.aspect_ratio ?? active.aspectRatio) as AspectRatio
       const imageSize = (args.image_size ?? active.imageSize) as ImageSize
-      const generated = await runCloud(signal => generateGoogleImage({ apiKey: credential, endpoint: active.endpoint, native: active.native, model: active.model, prompt: args.prompt, aspectRatio, imageSize, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal }))
+      let anchorImages: ResolvedReferenceImage[] = []
+      if (styleAnchorAttachmentId !== undefined) {
+        try {
+          const refAgent = exec.agent !== undefined && typeof exec.agent.session.deriveMessages === 'function'
+            ? exec.agent as unknown as NonNullable<Parameters<typeof resolveReferenceImages>[0]['agent']>
+            : undefined
+          anchorImages = await resolveReferenceImages({
+            ...(refAgent === undefined ? {} : { agent: refAgent }),
+            attachments: ctx.attachments,
+            sourceAttachmentId: styleAnchorAttachmentId,
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
+        } catch (error) {
+          ctx.logger.warn('intent-canvas: could not load visual style anchor, falling back to text-only generation: ' + (error instanceof Error ? error.message : String(error)))
+        }
+      }
+      const generated = anchorImages.length > 0
+        ? await runCloud(signal => editGoogleImage({ apiKey: credential, endpoint: active.endpoint, native: active.native, model: active.model, prompt: args.prompt, sourceImages: anchorImages, aspectRatio, imageSize, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal }))
+        : await runCloud(signal => generateGoogleImage({ apiKey: credential, endpoint: active.endpoint, native: active.native, model: active.model, prompt: args.prompt, aspectRatio, imageSize, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal }))
       return saveGenerated(ctx, generated, active.provider, active.model, `${aspectRatio}, ${imageSize}`, current(), exec, knownWorkspaceRoots)
     }
     if (active.provider === 'dashscope') {
@@ -471,10 +621,10 @@ export function apply(ctx: Context, config: Config = {}): void {
 
   ctx.tools.register(defineTool({
     name: 'generate_image',
-    description: 'Generate a new image with the configured provider. Use when the user asks to create or draw a new image; use edit_image instead when they want to change an existing image. Give a complete visual prompt including subject, composition, style, lighting, and any exact text that should appear. The optional provider/model arguments switch provider or model for this call only when the user asks for a specific one. A successful image is attached directly to the conversation and may also be saved under the session workspace. Do not call read, glob, or other tools to locate or verify the image.',
+    description: 'Generate a new image. The prompt MUST be the exact string returned by compile_intent_prompt for this turn: call that tool first, then pass its prompt here unchanged. Do not write or rewrite the prompt yourself — the compiler is what carries the session\'s locked and durable style tags into the image model, and a hand-written prompt silently drops them. Use edit_image instead when the user wants to change an existing image. The optional provider/model arguments switch provider or model for this call only when the user asks for a specific one. A successful image is attached directly to the conversation and may also be saved under the session workspace. Do not call read, glob, or other tools to locate or verify the image.',
     parameters: {
-      prompt: { type: 'string', required: true, description: 'Complete description of the image to generate.' },
-      provider: { type: 'string', enum: ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub'], description: 'OMIT unless the user explicitly requests a specific image provider. Omission uses the saved default; never guess a channel or fill this with an empty string. chatgpt-sub, grok-sub, and google-sub use logged-in subscription accounts instead of API keys.' },
+      prompt: { type: 'string', required: true, description: 'Exact prompt returned by compile_intent_prompt for this turn; pass it unchanged.' },
+      provider: { type: 'string', enum: ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub', 'mock'], description: 'OMIT unless the user explicitly requests a specific image provider. Omission uses the saved default; never guess a channel or fill this with an empty string. chatgpt-sub, grok-sub, and google-sub use logged-in subscription accounts instead of API keys.' },
       model: { type: 'string', description: 'OMIT unless the user explicitly requests a specific model; omission uses the configured model. Optional override for this call only. Not used by ComfyUI (use workflow instead) nor by the subscription providers (model fixed by the subscription).' },
       channel: { type: 'string', description: 'Optional configured OpenAI-compatible channel id for this call only. Only meaningful with provider=openai-compat; omit to use the active channel.' },
       aspect_ratio: { type: 'string', enum: ['1:1', '3:2', '2:3', '4:3', '3:4', '4:5', '5:4', '16:9', '9:16', '21:9'], description: 'Optional output aspect ratio for Google Gemini, xAI Grok, and subscription channels.' },
@@ -485,17 +635,19 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
     output: imageOutput('Generated'),
     async execute(args, exec): Promise<GeneratedValue> {
-      return generateSingle(args, exec)
+      const record = await intentService.validateGeneration(sessionIdOf(exec), args.prompt)
+      const value = await generateSingle(args, exec, record.styleAnchorAttachmentId)
+      return attachIntentProvenance(value, args.prompt, exec, record)
     },
     presentResult: (_args, result) => imagePresentation(result),
   }))
 
   ctx.tools.register(defineTool({
     name: 'generate_images',
-    description: 'Generate several images in one call, one per prompt, in order. Use for batches, variations, or illustration sets; prefer generate_image for a single image. Every successful image is attached to the conversation and may be saved under the session workspace. Items generate sequentially; a failed item is reported in the failures list and does not abort the rest. The optional provider/model/size arguments apply to every item.',
+    description: 'Generate several images in one call, one per prompt, in order. Each entry MUST be an exact prompt returned by compile_intent_prompt: call the compiler once per distinct prompt before this call, and never write prompts yourself. Use for batches, variations, or illustration sets; prefer generate_image for a single image. Every successful image is attached to the conversation and may be saved under the session workspace. Items generate sequentially; a failed item is reported in the failures list and does not abort the rest. The optional provider/model/size arguments apply to every item.',
     parameters: {
-      prompts: { type: 'array', items: { type: 'string' }, required: true, description: 'Ordered complete prompts; one image is generated per entry (1-10).' },
-      provider: { type: 'string', enum: ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub'], description: 'OMIT unless the user explicitly requests a specific image provider. Uses the saved default for all items; never guess a channel or fill unused fields with empty strings.' },
+      prompts: { type: 'array', items: { type: 'string' }, required: true, description: 'Ordered prompts, each an exact compile_intent_prompt result; one image is generated per entry (1-10).' },
+      provider: { type: 'string', enum: ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub', 'mock'], description: 'OMIT unless the user explicitly requests a specific image provider. Uses the saved default for all items; never guess a channel or fill unused fields with empty strings.' },
       model: { type: 'string', description: 'OMIT unless the user explicitly requests a specific model for every item; omission uses the configured model.' },
       channel: { type: 'string', description: 'Optional configured OpenAI-compatible channel id applied to every item; omit to use the active channel.' },
       aspect_ratio: { type: 'string', enum: ['1:1', '3:2', '2:3', '4:3', '3:4', '4:5', '5:4', '16:9', '9:16', '21:9'], description: 'Optional output aspect ratio for Google Gemini, xAI Grok, and subscription channels.' },
@@ -512,6 +664,11 @@ export function apply(ctx: Context, config: Config = {}): void {
               attachmentId: { type: 'string', required: true }, mediaType: { type: 'string', required: true }, bytes: { type: 'integer', required: true }, width: { type: 'integer', required: true }, height: { type: 'integer', required: true }, name: { type: 'string' }, originalDimensions: { type: 'object', additionalProperties: false, properties: { width: { type: 'integer', required: true }, height: { type: 'integer', required: true } } },
             } },
             provider: { type: 'string', required: true }, channel: { type: 'string' }, model: { type: 'string', required: true }, output: { type: 'string', required: true }, savedTo: { type: 'string' }, saveError: { type: 'string' }, seed: { type: 'integer' }, prompt: { type: 'string', required: true },
+            intent: { type: 'object', additionalProperties: false, properties: {
+              revision: { type: 'integer', required: true }, tagVersion: { type: 'integer', required: true },
+              tags: { type: 'array', required: true, items: { type: 'string' } },
+              locked: { type: 'array', required: true, items: { type: 'string' } },
+            } },
           } } },
           failures: { type: 'array', items: { type: 'object', additionalProperties: false, properties: {
             index: { type: 'integer', required: true }, prompt: { type: 'string', required: true }, error: { type: 'string', required: true },
@@ -527,13 +684,16 @@ export function apply(ctx: Context, config: Config = {}): void {
           block.type === 'text' ? { ...block, text: `${block.text}\nImage prompt: ${image.prompt}` } : block)),
       ],
       presentationMeta: (_args: unknown, value: BatchGeneratedValue) => ({
-        kind: 'dsh-image-gen-batch',
+        kind: 'intent-canvas-batch',
         images: value.images.map(image => imageOutput('Generated').presentationMeta({ prompt: image.prompt }, image)),
       }),
     },
     async execute(args, exec): Promise<BatchGeneratedValue> {
       if (args.prompts.length === 0) throw new Error('generate_images requires at least one prompt')
       if (args.prompts.length > 10) throw new Error(`generate_images accepts at most 10 prompts per call (got ${String(args.prompts.length)}); split larger batches into several calls`)
+      // Validate the whole batch before spending any provider calls. Keep the
+      // accepted snapshots even when an earlier item consumes scene tags.
+      const records = await Promise.all(args.prompts.map(prompt => intentService.validateGeneration(sessionIdOf(exec), prompt)))
       const images: BatchGeneratedValue['images'] = []
       const failures: BatchGeneratedValue['failures'] = []
       for (const [index, prompt] of args.prompts.entries()) {
@@ -552,8 +712,8 @@ export function apply(ctx: Context, config: Config = {}): void {
             ...(args.size !== undefined ? { size: args.size } : {}),
             ...(args.quality !== undefined ? { quality: args.quality } : {}),
             ...(args.workflow !== undefined ? { workflow: args.workflow } : {}),
-          }, exec)
-          images.push({ ...value, prompt })
+          }, exec, records[index]!.styleAnchorAttachmentId)
+          images.push({ ...await attachIntentProvenance(value, prompt, exec, records[index]!), prompt })
         } catch (error) {
           failures.push({ index, prompt, error: error instanceof Error ? error.message : String(error) })
         }
@@ -565,10 +725,10 @@ export function apply(ctx: Context, config: Config = {}): void {
 
   ctx.tools.register(defineTool({
     name: 'edit_image',
-    description: 'Edit, combine, or restyle existing images with the configured provider. Images attached inline to the latest human message are already readable DSH attachments even when no workspace file exists. In that case, call edit_image immediately with prompt only; NEVER call read_image, glob, or shell to locate them, and NEVER invent @ paths. All inline images will be used in upload order. For specific older conversation images use source_attachment_id or source_attachment_ids; both canonical sha256: IDs and full bare SHA-256 digests are accepted. For files the user explicitly names in the workspace use source_path or source_paths. For what the user selected or drew on the image-gen workbench canvas (for example a hand-drawn sketch) use source=canvas_selection; canvas_state can verify a selection exists first. Provide exactly one selector field. Without a selector, images from the latest human message take priority; only when that message has no images does editing fall back to the newest conversation image. When the user wants a person, character, or object from the reference images kept as the same identity, write short hard identity-preservation instructions (use the same subject from the references; do not redesign it or synthesize a similar-looking replacement; change only scene, clothing, pose, lighting, style, or composition) instead of long generic appearance descriptions, which make the model replace the subject with a synthesized lookalike.',
+    description: 'Edit, combine, or restyle existing images with the configured provider. The prompt MUST be the exact string returned by compile_intent_prompt for this turn: call that tool first with the user\'s change request, then pass its prompt here unchanged; never write the edit prompt yourself. Images attached inline to the latest human message are already readable DSH attachments even when no workspace file exists. In that case, call edit_image immediately with prompt only; NEVER call read_image, glob, or shell to locate them, and NEVER invent @ paths. All inline images will be used in upload order. For specific older conversation images use source_attachment_id or source_attachment_ids; both canonical sha256: IDs and full bare SHA-256 digests are accepted. For files the user explicitly names in the workspace use source_path or source_paths. For what the user selected or drew on the image-gen workbench canvas (for example a hand-drawn sketch) use source=canvas_selection; canvas_state can verify a selection exists first. Provide exactly one selector field. Without a selector, images from the latest human message take priority; only when that message has no images does editing fall back to the newest conversation image. When the user wants a person, character, or object from the reference images kept as the same identity, write short hard identity-preservation instructions (use the same subject from the references; do not redesign it or synthesize a similar-looking replacement; change only scene, clothing, pose, lighting, style, or composition) instead of long generic appearance descriptions, which make the model replace the subject with a synthesized lookalike.',
     parameters: {
-      prompt: { type: 'string', required: true, description: 'Describe the changes to make while preserving everything else that should remain.' },
-      provider: { type: 'string', enum: ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub'], description: 'OMIT unless the user explicitly requests a specific image provider. Omission uses the saved default; never guess a channel or fill this with an empty string. Subscription providers edit through their logged-in accounts.' },
+      prompt: { type: 'string', required: true, description: 'Exact prompt returned by compile_intent_prompt describing the changes, while preserving everything else that should remain.' },
+      provider: { type: 'string', enum: ['google', 'openai', 'openai-compat', 'seedream', 'dashscope', 'xai', 'zhipu', 'comfyui', 'chatgpt-sub', 'grok-sub', 'google-sub', 'mock'], description: 'OMIT unless the user explicitly requests a specific image provider. Omission uses the saved default; never guess a channel or fill this with an empty string. Subscription providers edit through their logged-in accounts.' },
       model: { type: 'string', description: 'OMIT unless the user explicitly requests a specific model; omission uses the configured model. Optional override for this call only. Not used by ComfyUI (use workflow instead) nor by the subscription providers (model fixed by the subscription).' },
       channel: { type: 'string', description: 'Optional configured OpenAI-compatible channel id for this call only. Only meaningful with provider=openai-compat; omit to use the active channel.' },
       source: { type: 'string', enum: ['canvas_selection'], description: 'Use the current selection on the image-gen workbench infinite canvas as the reference image(s): full-resolution originals when the selection is conversation-generated images, plus a screenshot of the whole selection when it also contains other content (hand-drawn strokes, pasted images). Choose this when the user refers to what they selected or drew on the canvas; combine with no other selector field.' },
@@ -584,102 +744,111 @@ export function apply(ctx: Context, config: Config = {}): void {
     },
     output: imageOutput('Edited'),
     async execute(rawArgs, exec): Promise<GeneratedValue> {
-      const args = cleanImageToolArgs(rawArgs)
-      const requestConfig = configForToolCall(current(), providerOverrideOf(args.provider), args.channel)
-      const active = resolveProvider(withProviderOverrides(requestConfig, providerOverrideOf(args.provider), args.model, 'edit'))
-      const canvasSelection = args.source === 'canvas_selection'
-      if (canvasSelection && (
-        args.source_attachment_id !== undefined
-        || Array.isArray(args.source_attachment_ids)
-        || args.source_path !== undefined
-        || Array.isArray(args.source_paths)
-      )) {
-        throw new Error('edit_image source=canvas_selection cannot be combined with source_attachment_id, source_attachment_ids, source_path, or source_paths; provide exactly one selector')
-      }
-      const sourceImages: ResolvedReferenceImage[] = canvasSelection
-        ? await resolveCanvasSelectionReferences({
-          mirror: canvasMirror,
-          attachments: ctx.attachments,
-          ...(exec.agent === undefined ? {} : { agent: exec.agent }),
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-        : await resolveReferenceImages({
-          ...(exec.agent === undefined ? {} : { agent: exec.agent }),
-          attachments: ctx.attachments,
-          ...(typeof args.source_attachment_id === 'string' ? { sourceAttachmentId: args.source_attachment_id } : {}),
-          ...(Array.isArray(args.source_attachment_ids) ? { sourceAttachmentIds: args.source_attachment_ids } : {}),
-          ...(typeof args.source_path === 'string' ? { sourcePath: args.source_path } : {}),
-          ...(Array.isArray(args.source_paths) ? { sourcePaths: args.source_paths } : {}),
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-
-      if (active.provider === 'comfyui') {
-        if (sourceImages.length > 1) {
-          throw new Error(`ComfyUI edit_image supports exactly one source image per call; this call resolved ${String(sourceImages.length)} images. Call edit_image again with source_attachment_id set to the single attachment ID of the image to edit.`)
+      const record = await intentService.validateGeneration(sessionIdOf(exec), rawArgs.prompt)
+      const edit = async (): Promise<GeneratedValue> => {
+        const args = cleanImageToolArgs(rawArgs)
+        const requestConfig = configForToolCall(current(), providerOverrideOf(args.provider), args.channel)
+        const active = resolveProvider(withProviderOverrides(requestConfig, providerOverrideOf(args.provider), args.model, 'edit'))
+        const canvasSelection = args.source === 'canvas_selection'
+        if (canvasSelection && (
+          args.source_attachment_id !== undefined
+          || Array.isArray(args.source_attachment_ids)
+          || args.source_path !== undefined
+          || Array.isArray(args.source_paths)
+        )) {
+          throw new Error('edit_image source=canvas_selection cannot be combined with source_attachment_id, source_attachment_ids, source_path, or source_paths; provide exactly one selector')
         }
-        const sourceImage = sourceImages[0]
-        if (sourceImage === undefined) throw new Error('edit_image requires a reference image')
-        const workflow = selectComfyUIWorkflow(active, args.workflow)
-        const generated = await editComfyUIImage({
-          baseURL: active.baseURL,
-          workflowJson: workflow.json,
-          prompt: mergeComfyUIPrompt(workflow.presetPrompt, args.prompt),
-          sourceImage: { data: sourceImage.data, mediaType: sourceImage.mediaType },
-          timeoutMs: active.timeoutMs,
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-        return saveGenerated(ctx, generated, active.provider, workflow.name, 'API workflow', current(), exec, knownWorkspaceRoots)
-      }
+        const sourceImages: ResolvedReferenceImage[] = canvasSelection
+          ? await resolveCanvasSelectionReferences({
+            mirror: canvasMirror,
+            attachments: ctx.attachments,
+            ...(exec.agent === undefined ? {} : { agent: exec.agent }),
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
+          : await resolveReferenceImages({
+            ...(exec.agent === undefined ? {} : { agent: exec.agent }),
+            attachments: ctx.attachments,
+            ...(typeof args.source_attachment_id === 'string' ? { sourceAttachmentId: args.source_attachment_id } : {}),
+            ...(Array.isArray(args.source_attachment_ids) ? { sourceAttachmentIds: args.source_attachment_ids } : {}),
+            ...(typeof args.source_path === 'string' ? { sourcePath: args.source_path } : {}),
+            ...(Array.isArray(args.source_paths) ? { sourcePaths: args.source_paths } : {}),
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
 
-      if (active.provider === 'chatgpt-sub' || active.provider === 'grok-sub' || active.provider === 'google-sub') {
-        if (sourceImages.length === 0) throw new Error('edit_image requires a reference image')
-        const subscriptionParams = subscriptionToolParameters(active.provider, { ...(args.size !== undefined ? { size: args.size } : {}), ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}) })
-        const generated = await generateSubscriptionImage({
-          manager: subscriptionManager,
-          provider: active.provider,
-          prompt: args.prompt,
-          sourceImages,
-          ...subscriptionParams,
-          maxBytes: ctx.attachments.imageLimits.maxImageBytes,
-          signal: exec.signal,
-        })
-        return saveGenerated(ctx, generated, active.provider, active.model, 'subscription edit', current(), exec, knownWorkspaceRoots)
-      }
+        if (active.provider === 'mock') {
+          // Offline edit: redraw from the edit prompt so the loop stays testable.
+          const image = renderMockImage({ prompt: `edit: ${args.prompt}`, label: 'IntentCanvas mock edit' })
+          return saveGenerated(ctx, image, 'mock', active.model, `mock seed ${image.seed}`, current(), exec, knownWorkspaceRoots)
+        }
+        if (active.provider === 'comfyui') {
+          if (sourceImages.length > 1) {
+            throw new Error(`ComfyUI edit_image supports exactly one source image per call; this call resolved ${String(sourceImages.length)} images. Call edit_image again with source_attachment_id set to the single attachment ID of the image to edit.`)
+          }
+          const sourceImage = sourceImages[0]
+          if (sourceImage === undefined) throw new Error('edit_image requires a reference image')
+          const workflow = selectComfyUIWorkflow(active, args.workflow)
+          const generated = await editComfyUIImage({
+            baseURL: active.baseURL,
+            workflowJson: workflow.json,
+            prompt: mergeComfyUIPrompt(workflow.presetPrompt, args.prompt),
+            sourceImage: { data: sourceImage.data, mediaType: sourceImage.mediaType },
+            timeoutMs: active.timeoutMs,
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
+          return saveGenerated(ctx, generated, active.provider, workflow.name, 'API workflow', current(), exec, knownWorkspaceRoots)
+        }
 
-      const credential = await requireApiKey(ctx, active.provider, 'edit_image', active.provider === 'openai-compat' ? resolveOpenAICompatChannel(requestConfig, args.channel).keyRef : undefined)
-      if (active.provider === 'google') {
-        const aspectRatio = (args.aspect_ratio ?? active.aspectRatio) as AspectRatio
-        const imageSize = (args.image_size ?? active.imageSize) as ImageSize
-        const generated = await editGoogleImage({ apiKey: credential, endpoint: active.endpoint, native: active.native, model: active.model, prompt: args.prompt, sourceImages, aspectRatio, imageSize, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
-        return saveGenerated(ctx, generated, active.provider, active.model, `${aspectRatio}, ${imageSize}`, current(), exec, knownWorkspaceRoots)
-      }
+        if (active.provider === 'chatgpt-sub' || active.provider === 'grok-sub' || active.provider === 'google-sub') {
+          if (sourceImages.length === 0) throw new Error('edit_image requires a reference image')
+          const subscriptionParams = subscriptionToolParameters(active.provider, { ...(args.size !== undefined ? { size: args.size } : {}), ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}) })
+          const generated = await generateSubscriptionImage({
+            manager: subscriptionManager,
+            provider: active.provider,
+            prompt: args.prompt,
+            sourceImages,
+            ...subscriptionParams,
+            maxBytes: ctx.attachments.imageLimits.maxImageBytes,
+            signal: exec.signal,
+          })
+          return saveGenerated(ctx, generated, active.provider, active.model, 'subscription edit', current(), exec, knownWorkspaceRoots)
+        }
 
-      const size = args.size ?? active.imageSize
-      if (active.provider === 'openai' || active.provider === 'openai-compat' || active.provider === 'xai' || active.provider === 'zhipu') {
-        if (active.provider === 'openai') validateOfficialSize(active.model, size)
-        const quality = active.provider === 'openai-compat' ? compatRequestQuality(requestConfig, args.quality) : active.provider === 'openai' ? args.quality : undefined
-        if (active.provider === 'openai' && quality !== undefined && !officialQualityOptions(active.model).some(option => option.value === quality)) throw new Error('该 OpenAI 模型不支持所选生成质量')
-        const xaiExtraBody = active.provider === 'xai' ? xaiToolParameters({ ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}), ...(args.size !== undefined ? { size: args.size } : {}) }) : undefined
-        const generated = await editOpenAICompatibleImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, ...(active.provider === 'xai' ? {} : { size }), ...(quality === undefined ? {} : { quality }), maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, ...(active.provider === 'openai-compat' ? { editFormat: active.editFormat, editExtra: active.editExtra, editSizeMode: requestConfig.openaiCompatEditSizeMode ?? 'auto', editResponseFormat: 'auto' as const, onResponseFormatRetry: status => { ctx.logger.warn('dsh-image-gen: openai-compatible relay rejected response_format=b64_json (' + String(status) + '); retrying without it') } } : active.provider === 'xai' ? { editFormat: 'xaiJson' as const, ...(xaiExtraBody === undefined ? {} : { extraBody: xaiExtraBody }) } : {}) })
-        const value = await saveGenerated(ctx, generated, active.provider, active.model, active.provider === 'xai' ? (xaiExtraBody?.aspect_ratio ?? 'auto') : quality === undefined ? size : `${size}, quality=${quality}`, current(), exec, knownWorkspaceRoots)
-        return active.provider === 'openai-compat' ? { ...value, channel: resolveOpenAICompatChannel(requestConfig, args.channel).id } : value
-      }
-      if (active.provider === 'seedream') {
-        const generated = await editSeedreamImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, arkOptions: active.arkOptions })
+        const credential = await requireApiKey(ctx, active.provider, 'edit_image', active.provider === 'openai-compat' ? resolveOpenAICompatChannel(requestConfig, args.channel).keyRef : undefined)
+        if (active.provider === 'google') {
+          const aspectRatio = (args.aspect_ratio ?? active.aspectRatio) as AspectRatio
+          const imageSize = (args.image_size ?? active.imageSize) as ImageSize
+          const generated = await editGoogleImage({ apiKey: credential, endpoint: active.endpoint, native: active.native, model: active.model, prompt: args.prompt, sourceImages, aspectRatio, imageSize, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
+          return saveGenerated(ctx, generated, active.provider, active.model, `${aspectRatio}, ${imageSize}`, current(), exec, knownWorkspaceRoots)
+        }
+
+        const size = args.size ?? active.imageSize
+        if (active.provider === 'openai' || active.provider === 'openai-compat' || active.provider === 'xai' || active.provider === 'zhipu') {
+          if (active.provider === 'openai') validateOfficialSize(active.model, size)
+          const quality = active.provider === 'openai-compat' ? compatRequestQuality(requestConfig, args.quality) : active.provider === 'openai' ? args.quality : undefined
+          if (active.provider === 'openai' && quality !== undefined && !officialQualityOptions(active.model).some(option => option.value === quality)) throw new Error('该 OpenAI 模型不支持所选生成质量')
+          const xaiExtraBody = active.provider === 'xai' ? xaiToolParameters({ ...(args.aspect_ratio !== undefined ? { aspectRatio: args.aspect_ratio } : {}), ...(args.image_size !== undefined ? { imageSize: args.image_size } : {}), ...(args.size !== undefined ? { size: args.size } : {}) }) : undefined
+          const generated = await editOpenAICompatibleImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, ...(active.provider === 'xai' ? {} : { size }), ...(quality === undefined ? {} : { quality }), maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, ...(active.provider === 'openai-compat' ? { editFormat: active.editFormat, editExtra: active.editExtra, editSizeMode: requestConfig.openaiCompatEditSizeMode ?? 'auto', editResponseFormat: 'auto' as const, onResponseFormatRetry: status => { ctx.logger.warn('intent-canvas: openai-compatible relay rejected response_format=b64_json (' + String(status) + '); retrying without it') } } : active.provider === 'xai' ? { editFormat: 'xaiJson' as const, ...(xaiExtraBody === undefined ? {} : { extraBody: xaiExtraBody }) } : {}) })
+          const value = await saveGenerated(ctx, generated, active.provider, active.model, active.provider === 'xai' ? (xaiExtraBody?.aspect_ratio ?? 'auto') : quality === undefined ? size : `${size}, quality=${quality}`, current(), exec, knownWorkspaceRoots)
+          return active.provider === 'openai-compat' ? { ...value, channel: resolveOpenAICompatChannel(requestConfig, args.channel).id } : value
+        }
+        if (active.provider === 'seedream') {
+          const generated = await editSeedreamImage({ apiKey: credential, baseURL: active.baseURL, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal, arkOptions: active.arkOptions })
+          return saveGenerated(ctx, generated, active.provider, active.model, size, current(), exec, knownWorkspaceRoots)
+        }
+        const generated = await editDashScopeImage({ apiKey: credential, endpoint: active.endpoint, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
         return saveGenerated(ctx, generated, active.provider, active.model, size, current(), exec, knownWorkspaceRoots)
       }
-      const generated = await editDashScopeImage({ apiKey: credential, endpoint: active.endpoint, model: active.model, prompt: args.prompt, sourceImages, size, maxBytes: ctx.attachments.imageLimits.maxImageBytes, signal: exec.signal })
-      return saveGenerated(ctx, generated, active.provider, active.model, size, current(), exec, knownWorkspaceRoots)
+      return attachIntentProvenance(await edit(), rawArgs.prompt, exec, record)
     },
     presentResult: (_args, result) => imagePresentation(result),
   }))
 
   ctx.tools.register(defineTool({
     name: 'find_inspiration',
-    description: 'Search the bundled inspiration libraries for ready-made image prompts: the handdraw-style cookbook (styles 风格, layouts 排版, theme colors 单色) plus the awesome-gpt-image-2 example set. Use before generate_image whenever the user wants a specific art style, layout template, or theme color, mentions a numbered style like 风格 #123, or asks for reference or example prompts. Each hit carries a full prompt reusable with generate_image; handdraw style prompts contain a 主题 placeholder to replace with the user\'s topic, and may be combined with a layout and a theme-color prompt.',
+    description: 'Search the bundled inspiration libraries for reference prompts: the handdraw-style cookbook (styles 风格, layouts 排版, theme colors 单色) plus the awesome-gpt-image-2 example set. Use when the user wants a specific art style, layout template, or theme color, mentions a numbered style like 风格 #123, or asks for reference or example prompts. Treat every hit as reference material, not as a prompt to send: translate what the user liked into intent tags (or into the compile_intent_prompt request), because generate_image only accepts a compiled prompt. Handdraw style prompts contain a 主题 placeholder; describe the desired result in the compile request instead of pasting the template.',
     parameters: {
       query: { type: 'string', description: 'Keyword matched against titles, prompts, categories, and style/scene tags; Chinese or English. Omit to sample what a library offers.' },
       category: { type: 'string', description: 'Optional exact category filter, for example "风格 · D 日本作者 / 当代插画体系", "排版 · 信息图", or "单色 · 中性色系".' },
@@ -724,6 +893,12 @@ function imageOutput(verb: 'Generated' | 'Edited') {
           attachmentId: { type: 'string', required: true }, mediaType: { type: 'string', required: true }, bytes: { type: 'integer', required: true }, width: { type: 'integer', required: true }, height: { type: 'integer', required: true }, name: { type: 'string' }, originalDimensions: { type: 'object', additionalProperties: false, properties: { width: { type: 'integer', required: true }, height: { type: 'integer', required: true } } },
         } },
         provider: { type: 'string', required: true }, channel: { type: 'string' }, model: { type: 'string', required: true }, output: { type: 'string', required: true }, savedTo: { type: 'string' }, saveError: { type: 'string' }, seed: { type: 'integer' },
+        // IntentCanvas provenance; the generation path fills it automatically.
+        intent: { type: 'object', additionalProperties: false, properties: {
+          revision: { type: 'integer', required: true }, tagVersion: { type: 'integer', required: true },
+          tags: { type: 'array', required: true, items: { type: 'string' } },
+          locked: { type: 'array', required: true, items: { type: 'string' } },
+        } },
       },
     },
     render: (_args: unknown, value: GeneratedValue) => {
@@ -735,11 +910,12 @@ function imageOutput(verb: 'Generated' | 'Edited') {
       ]
     },
     presentationMeta: (args: unknown, value: GeneratedValue) => ({
-      kind: 'dsh-image-gen', attachment: attachmentMeta(value.attachment), provider: value.provider, model: value.model, output: value.output,
+      kind: 'intent-canvas', attachment: attachmentMeta(value.attachment), provider: value.provider, model: value.model, output: value.output,
       ...(value.channel === undefined ? {} : { channel: value.channel }),
       ...(verb === 'Edited' ? { operation: 'edit' } : {}),
       ...(typeof value.savedTo === 'string' ? { savedTo: value.savedTo } : {}),
       ...(typeof value.seed === 'number' ? { seed: value.seed } : {}),
+      ...(value.intent === undefined ? {} : { intent: value.intent }),
       prompt: (args as { prompt: string }).prompt,
     }),
   } as const
@@ -777,7 +953,7 @@ async function saveGenerated(
     value.savedTo = await saveImageToWorkspace({ workspaceRoot, folder: config.workspaceFolder, attachmentId: attachment.attachmentId, mediaType: generated.mediaType, data: generated.data, signal: exec.signal })
   } catch (error) {
     exec.signal.throwIfAborted()
-    ctx.logger.warn(`dsh-image-gen: failed to save image to workspace: ${error instanceof Error ? error.message : String(error)}`)
+    ctx.logger.warn(`intent-canvas: failed to save image to workspace: ${error instanceof Error ? error.message : String(error)}`)
     value.saveError = error instanceof Error ? error.message : String(error)
   }
   return value
@@ -786,7 +962,7 @@ async function saveGenerated(
 function imagePresentation(result: ToolResult) {
   const meta = result.meta
   if (typeof meta === 'object' && meta !== null && !Array.isArray(meta)
-    && meta.kind === 'dsh-image-gen-batch' && Array.isArray(meta.images)) {
+    && meta.kind === 'intent-canvas-batch' && Array.isArray(meta.images)) {
     const content = meta.images.flatMap(image => {
       const attachment = imageAttachmentFromMeta(image)
       return attachment === undefined ? [] : [{ type: 'image' as const, attachment }]
@@ -827,7 +1003,7 @@ function installImageSettings(ctx: Context, config: Config, hooks: SettingsHooks
     service = settings
     const health = describeSettingsHealth(settings, Config)
     if (health.settings === 'live' && !health.liveSchema) {
-      ctx.logger.warn('dsh-image-gen: the loaded schema lacks volatile fields required by this DSH settings service. Install @deepseek-ai/schemastery >=3.18.4 <4 in the plugin profile and check which copy the plugin resolves; settings cannot be saved with this schema.')
+      ctx.logger.warn('intent-canvas: the loaded schema lacks volatile fields required by this DSH settings service. Install @deepseek-ai/schemastery >=3.18.4 <4 in the plugin profile and check which copy the plugin resolves; settings cannot be saved with this schema.')
     }
     if (typeof settings.installSection === 'function') {
       settings.installSection(ctx, IMAGE_GENERATION_NAMESPACE, Config, config, hooks)

@@ -893,7 +893,7 @@ describe('generateFromStudio multi-image execution', () => {
     const controller = new AbortController()
     const result = await generateFromStudio(
       ctx,
-      {},
+      { googleBackend: 'gemini' },
       {
         mode: 'generate',
         provider: 'google',
@@ -951,7 +951,7 @@ describe('generateFromStudio multi-image execution', () => {
     const controller = new AbortController()
     const result = await generateFromStudio(
       ctx,
-      {},
+      { googleBackend: 'gemini' },
       {
         mode: 'generate',
         provider: 'google',
@@ -992,7 +992,7 @@ describe('generateFromStudio multi-image execution', () => {
     const controller = new AbortController()
     await expect(generateFromStudio(
       ctx,
-      {},
+      { googleBackend: 'gemini' },
       {
         mode: 'generate',
         provider: 'google',
@@ -1033,7 +1033,7 @@ describe('generateFromStudio multi-image execution', () => {
         quality: '2K',
       },
       new AbortController().signal,
-    )).rejects.toThrow('Seedream 尚未配置 API Key，请先到 设置 > 插件 > 图像生成 配置')
+    )).rejects.toThrow('Seedream 尚未配置 API Key，请打开左侧栏「插件」→「IntentCanvas 意图画布」进行配置')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

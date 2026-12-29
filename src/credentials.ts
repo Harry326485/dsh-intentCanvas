@@ -24,6 +24,6 @@ export async function requireApiKey(ctx: Context, provider: CloudImageProvider, 
   const value = await resolveApiKey(ctx, provider, keyRef)
   if (value !== undefined) return value
   throw new Error(tool === undefined
-    ? `${PROVIDER_DISPLAY_NAMES[provider]} 尚未配置 API Key，请先到 设置 > 插件 > 图像生成 配置`
-    : `${tool} requires the ${PROVIDER_DISPLAY_NAMES[provider]} API key; configure it in Settings > Plugins > Image generation.`)
+    ? `${PROVIDER_DISPLAY_NAMES[provider]} 尚未配置 API Key，请打开左侧栏「插件」→「IntentCanvas 意图画布」进行配置`
+    : `${tool} requires the ${PROVIDER_DISPLAY_NAMES[provider]} API key; open the IntentCanvas plugin page (sidebar → Plugins → IntentCanvas) and configure it there.`)
 }

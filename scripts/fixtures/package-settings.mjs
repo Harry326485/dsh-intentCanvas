@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire, registerHooks } from 'node:module'
 import React from 'react'
 import { act, create } from 'react-test-renderer'
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 import { boot, initProfile, readProfilePatches } from '@deepseek-ai/dsh-app-boot'
 import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import Settings from '@deepseek-ai/dsh-settings'
@@ -13,7 +14,7 @@ import Settings from '@deepseek-ai/dsh-settings'
 const home = dirname(fileURLToPath(import.meta.url))
 const version = process.argv[2]
 const legacy = version === '3.18.2'
-const pluginURL = import.meta.resolve('dsh-image-gen')
+const pluginURL = import.meta.resolve('intent-canvas')
 if (legacy) {
   // Simulate a profile resolving an older schemastery copy. The actual
   // published 3.18.2 is loaded only by the installed plugin; the host stays 0.2.
@@ -24,7 +25,7 @@ if (legacy) {
     return nextResolve(specifier, context)
   } })
 }
-const plugin = await import('dsh-image-gen')
+const plugin = await import('intent-canvas')
 const profileDir = join(home, `profile-${version}`)
 initProfile(profileDir, ['test-settings-bundle'])
 const bundle = join(profileDir, 'node_modules', 'test-settings-bundle')
@@ -39,7 +40,7 @@ await writeFile(join(profileDir, 'cordis.yml'), '[]\n')
 const profile = {
   name: 'test', startedBundles: ['test-settings-bundle'], dir: profileDir,
   patchPath: join(profileDir, 'cordis.patch.yml'), installAnchor: join(home, 'package.json'),
-  cwd: home, home, overlays: [], telemetryDisabledEnv: undefined,
+  cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined,
 }
 let routes
 async function start() {
@@ -79,7 +80,7 @@ async function waitFor(check) {
 }
 function health() {
   let result
-  const route = routes.get('/plugins/dsh-image-gen/settings-health')
+  const route = routes.get('/plugins/intent-canvas/settings-health')
   assert.ok(route, 'The installed plugin must register diagnostics')
   route.handler({ method: 'GET' }, { setHeader() {}, end: body => { result = JSON.parse(body) } })
   return result
@@ -88,10 +89,10 @@ function health() {
 // the health response comes from the installed plugin's actual HTTP handler.
 globalThis.fetch = async (url, options) => {
   const path = new URL(url, 'http://profile.invalid').pathname
-  if (path === '/plugins/dsh-image-gen/subscription-status') {
+  if (path === '/plugins/intent-canvas/subscription-status') {
     return new Response(JSON.stringify({ statuses: {} }))
   }
-  assert.equal(path, '/plugins/dsh-image-gen/settings-health', 'The test must not call any image or login API')
+  assert.equal(path, '/plugins/intent-canvas/settings-health', 'The test must not call any image or login API')
   assert.equal(options?.method ?? 'GET', 'GET')
   return new Response(JSON.stringify(health()))
 }
@@ -172,10 +173,14 @@ try {
     assert.equal(refreshed.field('Editing model').props.value, 'Qwen/Qwen-Image-Edit-2509')
     await refreshed.close()
     const google = await card(ctx, 'google')
-    await act(async () => { google.row().findByType('select').props.onChange({ target: { value: 'native' } }) })
+    const googleBackendSelect = () => google.row().findAllByType('select').find(element => element.findAllByType('option').some(option => option.props.value === 'gemini'))
+    const googleProtocolSelect = () => google.row().findAllByType('select').find(element => element.findAllByType('option').some(option => option.props.value === 'native'))
+    await act(async () => { googleBackendSelect().props.onChange({ target: { value: 'gemini' } }) })
+    await act(async () => { googleProtocolSelect().props.onChange({ target: { value: 'native' } }) })
     await google.type('url', 'https://native.example/v1beta')
     await google.save()
     await waitFor(() => text(google.row()).includes('Saved'))
+    assert.equal(ctx.settings.describe().find(row => row.ns === 'image-gen').value.googleBackend, 'gemini')
     assert.equal(ctx.settings.describe().find(row => row.ns === 'image-gen').value.googleNative, true)
     await google.close()
     await ctx.fiber.dispose()
@@ -188,10 +193,11 @@ try {
     console.log('PASS: separate editing model and SiliconFlow format persist through installed UI, real DSH settings, a fresh form, and host restart')
     await restarted.close()
     const nativeRestarted = await card(ctx, 'google')
-    assert.equal(nativeRestarted.row().findByType('select').props.value, 'native')
+    const restartedProtocol = nativeRestarted.row().findAllByType('select').find(element => element.findAllByType('option').some(option => option.props.value === 'native'))
+    assert.equal(restartedProtocol.props.value, 'native')
     assert.equal(nativeRestarted.input('url').props.value, 'https://native.example/v1beta')
     console.log('PASS: native Google protocol persists through the installed card, real DSH settings, and host restart')
-    console.log('PASS: installed browser save handler + DSH 0.2 profile/editor persists settings across fresh form and host restart')
+    console.log('PASS: installed browser save handler + DSH 0.3.0-rc.4 profile/editor persists settings across fresh form and host restart')
   }
 } finally {
   for (const renderer of renderers) await act(async () => { renderer.unmount() })

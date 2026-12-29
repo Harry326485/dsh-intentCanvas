@@ -1,0 +1,15 @@
+{
+  "name": "gemini-docs-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gemini API documentation MCP server (gemini_search_docs, gemini_get_doc) for DeepSeekRuntime.",
+  "license": "Apache-2.0",
+  "engines": {
+    "dsh": ">=0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

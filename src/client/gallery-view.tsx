@@ -293,7 +293,7 @@ export const GalleryViewTab: FC<GalleryViewTabProps> = (props) => {
         images?: { attachment: ImageAttachmentRef; original?: { key: string; bytes: number; mediaType: ImageMediaType } }[]
         failures?: unknown[]
       }
-      if ((payload.failures ?? []).length > 0) console.warn('[dsh-image-gen] import failures', payload.failures)
+      if ((payload.failures ?? []).length > 0) console.warn('[intent-canvas] import failures', payload.failures)
       const imported = payload.images ?? []
       let added = 0
       let writeFailures = 0
@@ -328,7 +328,7 @@ export const GalleryViewTab: FC<GalleryViewTabProps> = (props) => {
       } else if (failCount > 0) showToast(t('importPartial', { count: String(added), fail: String(failCount) }))
       else showToast(t('importAdded', { count: String(added) }))
     } catch (err) {
-      console.warn('[dsh-image-gen] import failed', err)
+      console.warn('[intent-canvas] import failed', err)
       showToast(t('importFailed') + (err instanceof Error ? ' · ' + err.message : ''))
     } finally {
       setImporting(false)
@@ -382,11 +382,11 @@ export const GalleryViewTab: FC<GalleryViewTabProps> = (props) => {
           void pruneGalleryThumbs(res.map(item => String(item.attachment.attachmentId)))
           void pruneTombstones()
           void syncVaultRefs(vaultKeysOf(res)).catch((err: unknown) => {
-            console.warn('[dsh-image-gen] Failed to sync original references:', err)
+            console.warn('[intent-canvas] Failed to sync original references:', err)
           })
         }
       }).catch((err: unknown) => {
-        console.warn('[dsh-image-gen] Failed to read gallery items:', err)
+        console.warn('[intent-canvas] Failed to read gallery items:', err)
       })
     }
     load()
@@ -854,7 +854,7 @@ export const GalleryViewTab: FC<GalleryViewTabProps> = (props) => {
           : t('batchUnfavoritedToast', { count: String(targetIds.length) })
       )
     } catch (err) {
-      console.error('[dsh-image-gen] Batch favorite failed:', err)
+      console.error('[intent-canvas] Batch favorite failed:', err)
       void getGalleryItems().then((res) => setItems(prev => mergeGalleryItems(prev, res)))
       showToast(t('batchFavoriteFailed'))
     }
@@ -1040,7 +1040,7 @@ export const GalleryViewTab: FC<GalleryViewTabProps> = (props) => {
 
       showToast(t('batchDownloadZipToast', { count: String(itemsToDownload.length) }))
     } catch (err) {
-      console.error('[dsh-image-gen] Batch download failed:', err)
+      console.error('[intent-canvas] Batch download failed:', err)
       showToast(t('batchDownloadFailed'))
     } finally {
       if (!awaitingServer) {
@@ -1068,7 +1068,7 @@ export const GalleryViewTab: FC<GalleryViewTabProps> = (props) => {
       const stats = await response.json() as Omit<GalleryStorageStats, 'thumbs'>
       setStorageStats({ ...stats, thumbs })
     } catch (err) {
-      console.error('[dsh-image-gen] Storage stats failed:', err)
+      console.error('[intent-canvas] Storage stats failed:', err)
       showToast(t('storageScanFailed'))
       setShowStorageModal(false)
     } finally {
@@ -1087,7 +1087,7 @@ export const GalleryViewTab: FC<GalleryViewTabProps> = (props) => {
     const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }))
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = 'dsh-image-gen-orphans.json'
+    anchor.download = 'intent-canvas-orphans.json'
     document.body.appendChild(anchor)
     anchor.click()
     document.body.removeChild(anchor)

@@ -340,7 +340,7 @@ export async function deleteImageByAttachmentIdFromWorkspace(
   if (options.folder && options.folder.trim()) {
     candidateDirs.add(options.folder.trim())
   }
-  candidateDirs.add('dsh-image-gen')
+  candidateDirs.add('intent-canvas')
   candidateDirs.add('image')
   candidateDirs.add('images')
   candidateDirs.add('')

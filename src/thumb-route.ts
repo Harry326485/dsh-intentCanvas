@@ -1,6 +1,6 @@
 /** Server-rendered gallery variants derived from the attachment store. */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageRequestTarget } from '@deepseek-ai/dsh-attachment'
 import { parseImageAttachmentRef } from './reference-image.js'
 import { decodeImageRef } from './shared.js'
 
@@ -8,7 +8,7 @@ import { decodeImageRef } from './shared.js'
 export interface ThumbRouteDeps {
   readImageRequest(
     ref: ImageAttachmentRef,
-    target: { width: number; height: number; maxBytes: number },
+    target: ImageRequestTarget,
     signal?: AbortSignal,
   ): Promise<{ variantId: string; data: Uint8Array; mediaType: ImageAttachmentRef['mediaType'] }>
 }
@@ -72,7 +72,12 @@ async function serveVariant(req: IncomingMessage, res: ServerResponse, deps: Thu
     : config.defaultWidth
 
   try {
-    const variant = await deps.readImageRequest(attachment, { width, height: width, maxBytes: config.maxBytes })
+    const variant = await deps.readImageRequest(attachment, {
+      width,
+      height: width,
+      maxImageBytes: config.maxBytes,
+      imageTargetBytes: config.maxBytes,
+    })
     const etag = '"' + String(variant.variantId) + '"'
     const headers = {
       'cache-control': 'private, max-age=31536000, immutable',

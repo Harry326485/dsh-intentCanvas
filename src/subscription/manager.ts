@@ -68,7 +68,7 @@ export interface SubscriptionReferenceImage {
   mediaType: string
 }
 
-/** The vendor each dsh-image-gen subscription provider maps onto. */
+/** The vendor each intent-canvas subscription provider maps onto. */
 export function vendorOf(provider: SubscriptionProvider): SubscriptionVendor {
   if (provider === 'chatgpt-sub') return 'codex'
   if (provider === 'google-sub') return 'antigravity'
@@ -177,7 +177,7 @@ export class SubscriptionManager {
         ? await antigravityExchangeCode(antigravityConfig(), row.pkce, code)
         : await grokExchangeCode(grokConfig(), row.pkce, code)
     await this.saveBlob(vendor, blob)
-    return `<!doctype html><meta charset="utf-8"><title>dsh-image-gen</title><p lang="zh-CN">${providerNameOf(vendor)} 登录成功（${escapeHtml(blob.email)}），可以关闭此页返回设置。</p><p lang="en">${providerNameOf(vendor)} sign-in successful (${escapeHtml(blob.email)}). You can close this page and return to settings.</p>`
+    return `<!doctype html><meta charset="utf-8"><title>intent-canvas</title><p lang="zh-CN">${providerNameOf(vendor)} 登录成功（${escapeHtml(blob.email)}），可以关闭此页返回设置。</p><p lang="en">${providerNameOf(vendor)} sign-in successful (${escapeHtml(blob.email)}). You can close this page and return to settings.</p>`
   }
 
   /** Sign out: clear the blob and the caches. No other setting changes. */
@@ -412,7 +412,7 @@ function extractErrorMessage(payload: unknown): string | undefined {
 
 function notLoggedInError(vendor: SubscriptionVendor): Error {
   const display = providerNameOf(vendor)
-  return new Error(`${display} 未登录：请到 设置 > 插件 > 图像生成 的订阅区完成登录`)
+  return new Error(`${display} 未登录：请到左侧栏「插件」→「IntentCanvas 意图画布」的订阅区完成登录`)
 }
 
 function escapeHtml(value: string): string {

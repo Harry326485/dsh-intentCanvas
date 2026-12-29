@@ -6,6 +6,7 @@ import {
   DEFAULT_COMFYUI_BASE_URL,
   DEFAULT_COMFYUI_TIMEOUT_MS,
   DEFAULT_COMFYUI_WORKFLOW_LABEL,
+  DEFAULT_GEMINI_ENDPOINT,
   DEFAULT_GOOGLE_ENDPOINT,
   DEFAULT_GOOGLE_MODEL,
   DEFAULT_OPENAI_BASE_URL,
@@ -36,7 +37,64 @@ function unwrap<T extends Record<string, unknown>>(value: T): T {
 
 describe('resolveProvider', () => {
   it('resolves the Google defaults', () => {
-    expect(resolveProvider({})).toEqual({ provider: 'google', apiKeyEnv: 'GEMINI_API_KEY', endpoint: DEFAULT_GOOGLE_ENDPOINT, model: DEFAULT_GOOGLE_MODEL, native: false, aspectRatio: '1:1', imageSize: '1K' })
+    expect(DEFAULT_GOOGLE_MODEL).toBe('gemini-nano-banana-3')
+    expect(DEFAULT_GOOGLE_ENDPOINT).toBe('https://aiplatform.googleapis.com/v1beta1')
+    expect(resolveProvider({})).toEqual({
+      provider: 'google',
+      apiKeyEnv: 'GEMINI_API_KEY',
+      endpoint: 'https://aiplatform.googleapis.com/v1beta1/publishers/google/models/gemini-nano-banana-3:generateContent',
+      model: DEFAULT_GOOGLE_MODEL,
+      native: true,
+      aspectRatio: '1:1',
+      imageSize: '1K',
+    })
+  })
+
+  it('builds the project-scoped global Vertex AI endpoint for an API key', () => {
+    expect(resolveProvider({
+      provider: 'google',
+      googleBackend: 'vertex',
+      googleProject: 'demo-project',
+      googleLocation: 'global',
+      googleModel: 'gemini-nano-banana-3',
+    })).toEqual({
+      provider: 'google',
+      apiKeyEnv: 'GEMINI_API_KEY',
+      endpoint: 'https://aiplatform.googleapis.com/v1beta1/projects/demo-project/locations/global/publishers/google/models/gemini-nano-banana-3:generateContent',
+      model: 'gemini-nano-banana-3',
+      native: true,
+      aspectRatio: '1:1',
+      imageSize: '1K',
+    })
+  })
+
+  it('migrates the previous v1 default endpoint and honors an explicit v1beta1 base', () => {
+    expect(resolveProvider({
+      provider: 'google', googleBackend: 'vertex', googleEndpoint: 'https://aiplatform.googleapis.com/v1',
+    })).toMatchObject({
+      endpoint: 'https://aiplatform.googleapis.com/v1beta1/publishers/google/models/gemini-nano-banana-3:generateContent',
+    })
+    expect(resolveProvider({
+      provider: 'google', googleBackend: 'vertex', googleEndpoint: 'https://aiplatform.googleapis.com/v1beta1',
+    })).toMatchObject({
+      endpoint: 'https://aiplatform.googleapis.com/v1beta1/publishers/google/models/gemini-nano-banana-3:generateContent',
+    })
+  })
+
+  it('keeps the Gemini Developer API backend selectable for Interactions and native relays', () => {
+    expect(resolveProvider({ provider: 'google', googleBackend: 'gemini' })).toMatchObject({
+      endpoint: DEFAULT_GEMINI_ENDPOINT,
+      native: false,
+    })
+    expect(resolveProvider({ provider: 'google', googleBackend: 'gemini', googleNative: true })).toMatchObject({
+      endpoint: DEFAULT_GEMINI_ENDPOINT,
+      native: true,
+    })
+    // A pre-Vertex config carrying a Gemini endpoint keeps its backend.
+    expect(resolveProvider({ provider: 'google', googleEndpoint: 'https://relay.example/v1beta', googleNative: true })).toMatchObject({
+      endpoint: 'https://relay.example/v1beta',
+      native: true,
+    })
   })
 
   it('resolves editable OpenAI-compatible profiles independently', () => {
@@ -397,11 +455,18 @@ describe('Config Schema validation', () => {
     expect(() => Config({ cloudTimeoutMs })).toThrow()
   })
 
-  it('keeps native Google opt-in and exposes it as a live field', () => {
+  it('defaults Google to Vertex AI and keeps the Gemini native protocol opt-in as a live field', () => {
+    expect(unwrap(Config({})).googleModel).toBe('gemini-nano-banana-3')
+    expect(unwrap(Config({})).googleProject).toBe('')
+    expect(unwrap(Config({})).googleLocation).toBe('global')
+    expect(unwrap(Config({})).googleEndpoint).toBe(DEFAULT_GOOGLE_ENDPOINT)
     expect(unwrap(Config({})).googleNative).toBe(false)
     const enabled = Config({ googleNative: true })
     expect(enabled.googleNative).toHaveProperty('get')
     expect(resolveProvider(unwrap(enabled))).toMatchObject({ provider: 'google', native: true })
+    const gemini = Config({ googleBackend: 'gemini' })
+    expect(gemini.googleBackend).toHaveProperty('get')
+    expect(resolveProvider(unwrap(gemini))).toMatchObject({ endpoint: DEFAULT_GEMINI_ENDPOINT, native: false })
   })
 
   it('exposes the opt-in composer pill as a live settings field', () => {

@@ -1,5 +1,8 @@
 - insert:
-    - id: image-gen
-      name: dsh-image-gen
+    - id: intent-canvas
+      name: intent-canvas
       config:
         provider: google
+        googleBackend: vertex
+        googleModel: gemini-nano-banana-3
+        googleLocation: global

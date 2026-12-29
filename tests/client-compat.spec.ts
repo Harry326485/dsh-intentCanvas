@@ -117,8 +117,8 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 describe('DSH client compatibility', () => {
   it('renders every legacy batch image and suppresses duplicate tool cards after promotion', () => {
-    const meta = { kind: 'dsh-image-gen-batch', images: ['first', 'second'].map(name => ({
-      kind: 'dsh-image-gen',
+    const meta = { kind: 'intent-canvas-batch', images: ['first', 'second'].map(name => ({
+      kind: 'intent-canvas',
       attachment: { attachmentId: `sha256:${name}`, mediaType: 'image/png', bytes: 12, width: 32, height: 24 },
       prompt: name, provider: 'google', model: 'gemini', output: '2:3',
     })) }
@@ -181,7 +181,7 @@ describe('DSH client compatibility', () => {
     // DSH 0.1.5/0.1.6: no configForms service exists, so plugin settings
     // still bind through settingsScope. Image placement no longer reads ui-chat.
     expect(fiber.state).toBe(2)
-    expect(harness.legacyBind).toHaveBeenCalledWith({ namespace: 'image-generation' })
+    expect(harness.legacyBind).toHaveBeenCalledWith({ namespace: 'intent-canvas' })
     expect(harness.legacyBind).not.toHaveBeenCalledWith({ namespace: 'ui-chat' })
     const injectSettingsCard = harness.registrations.get('plugins.bundle.config')
     expect(() => injectSettingsCard?.()).not.toThrow()

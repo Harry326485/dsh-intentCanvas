@@ -1,9 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../src/index.js'
+import { IntentService } from '../src/intent/service.js'
 import { SubscriptionManager } from '../src/subscription.js'
 
 function harness() {
+  // Admission has separate integration coverage; these tests inspect providers.
+  vi.spyOn(IntentService.prototype, 'validateGeneration').mockResolvedValue({} as never)
   const tools: any[] = []
   const contexts: Array<{ name: string; text: () => string }> = []
   const promptDisposers: Array<() => void> = []
@@ -42,7 +45,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 describe('image tool defaults and placeholders', () => {
   it('exposes live defaults and credential-free configured providers', async () => {
     const h = harness()
-    const context = h.contexts.find(item => item.name === 'dsh-image-gen:image-defaults')
+    const context = h.contexts.find(item => item.name === 'intent-canvas:image-defaults')
     expect(context).toBeDefined()
     await vi.waitFor(() => { expect(context!.text()).toContain('openai-compat (channel: default)') })
     expect(context!.text()).toContain('relay-generate')
@@ -64,10 +67,12 @@ describe('image tool defaults and placeholders', () => {
       expect(h.tool(name).parameters.properties.model.description).toContain('OMIT unless the user explicitly requests')
     }
   })
-  it('disposes image and canvas prompt contexts with their Cordis scope', () => {
+  it('disposes image, canvas, and intent prompt contexts with their Cordis scope', () => {
     const h = harness()
-    expect(h.contexts).toHaveLength(2)
-    expect(h.promptDisposers).toHaveLength(2)
+    // IntentCanvas adds a third context (the tag digest) beside the inherited
+    // image-defaults and canvas contexts.
+    expect(h.contexts).toHaveLength(3)
+    expect(h.promptDisposers).toHaveLength(3)
     for (const dispose of h.promptDisposers) dispose()
     expect(h.contexts).toHaveLength(0)
   })

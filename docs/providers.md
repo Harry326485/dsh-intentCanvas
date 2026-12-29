@@ -2,13 +2,13 @@
 
 <p><strong>简体中文</strong> · <a href="providers.en.md">English</a></p>
 
-各 Provider 的默认模型、Endpoint、比例 / 清晰度，以及高级配置字段说明。功能支持概览见 [README](../README.md#provider-支持情况)。
+各 Provider 的默认模型、Endpoint、比例 / 清晰度，以及高级配置字段说明。功能支持概览见 [README](../README.md#providers)。
 
 ## 当前默认模型与 Endpoint（均可修改）
 
 | Provider           | 默认模型                     | 默认 Endpoint / Base URL                                        |
 | :----------------- | :--------------------------- | :-------------------------------------------------------------- |
-| Google Gemini      | `gemini-3.1-flash-image`     | `https://generativelanguage.googleapis.com/v1beta/interactions` |
+| Google Gemini（Vertex AI） | `gemini-nano-banana-3` | `https://aiplatform.googleapis.com/v1beta1`（不填项目 ID 时为 `/publishers/google/models/<模型>:generateContent`；填写项目 ID 后为 `/projects/<项目>/locations/global/publishers/google/models/<模型>:generateContent`） |
 | OpenAI Images      | `gpt-image-2`                | `https://api.openai.com/v1`                                     |
 | OpenAI Compatible  | 自定义                       | 自定义 Base URL                                                 |
 | ByteDance Seedream | `doubao-seedream-5-0-260128` | `https://ark.cn-beijing.volces.com/api/v3`                      |
@@ -37,6 +37,7 @@
 | Google 订阅        | 自动 · 1:1 · 3:2 · 2:3 · 4:3 · 3:4 · 4:5 · 5:4 · 16:9 · 9:16 · 21:9 | 标准 / 高清（4K）                     |
 
 > 「自动」比例表示由模型按 Prompt 自行决定构图；上游已移除的档位（如 Seedream 5.0 的 1K）插件不会暴露。
+> Google 默认使用 Vertex AI：在插件页选择「Vertex AI（API Key）」。**不填 Google Cloud 项目 ID**（`googleProject` 留空）即使用 Express 模式，只需 Gemini 平台 API Key，请求发到 `https://aiplatform.googleapis.com/v1beta1/publishers/google/models/<模型>:generateContent`；填写项目 ID 后改用标准项目路径 `/projects/<项目>/locations/global/publishers/google/models/<模型>:generateContent`（项目需启用结算与 `aiplatform.googleapis.com`，调用方需具备 Vertex AI User 角色），位置保持 `global`。请求走原生 `generateContent`，鉴权头为 `x-goog-api-key`，Key 保存为 `GEMINI_API_KEY` 凭据引用。`gemini-nano-banana-3` 仅支持 Vertex AI 的 `global` 端点。模型支持 1K/2K/4K/8K，本插件工作台与工具目前开放 1K/2K/4K（8K 超出内联附件与默认超时范围）。设置中的「Google API」也可切回 Gemini Developer API（`googleBackend: gemini`）；旧配置若保存的是 `generativelanguage.googleapis.com` 或反代地址，会自动沿用 Gemini 后端。默认基础地址为 `googleEndpoint: https://aiplatform.googleapis.com/v1beta1`；修改模型时插件会重建完整的 Vertex URL。
 > Google 订阅会使用有效的平台枚举发现账号项目，并提供普通 daily 入口作为兼容回退。项目发现未返回项目且提示 `UNSUPPORTED_CLIENT` 时，会再用 Antigravity 客户端身份重试；该过程不自动开户。仍未返回项目时保留旧兼容项目尝试，但不会把它缓存成账号真实项目；若生图仍失败，错误会保留项目发现、账号资格及各生图入口的脱敏响应，避免只显示最后一个 429。设置中的订阅「测试连接」只检查登录记录，实际生图成功才验证该账号的生图链路；`UNSUPPORTED_CLIENT` 的 Code Assist 提示也不单独判定生图不可用。
 > OpenAI 与兼容渠道的 Studio 控件分别显示「比例 / 分辨率 / 生成质量」，分辨率选项会显示实际像素。多模型对比及再次生成也保留这两类参数。
 > OpenAI 官方可通过设置中的 `openaiSizes` 自定义尺寸表，格式为「比例 → 档位 → 像素」，例如 `{ "16:9": { "2K": "2048x1152", "4K": "3840x2160" } }`。gpt-image-2 系列按官方限制校验：边长为 16 的倍数、最大 3840、比例在 1:3 到 3:1、总像素 655360–8294400；超过 3686400 像素的输出属于上游实验支持。[官方说明](https://developers.openai.com/api/reference/resources/images/methods/generate)。旧版 GPT Image 模型仍只使用三种标准尺寸。

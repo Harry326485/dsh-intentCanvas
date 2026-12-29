@@ -4,6 +4,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apply } from '../src/index.js'
+import { IntentService } from '../src/intent/service.js'
 import { THUMB_ROUTE, VAULT_DELETE_ROUTE, VAULT_REFS_ROUTE, ZIP_ROUTE } from '../src/shared.js'
 import { createImageResultDefinition } from '../src/client/image-result-node.js'
 
@@ -35,6 +36,9 @@ function execWithUserImages(...ids: string[]): never {
 }
 
 function harnessContext(options: { webServer?: boolean } = {}): { ctx: Context; tools: ToolDefinition[]; installSection: ReturnType<typeof vi.fn> } {
+  // Provider protocol tests isolate admission; real admission is exercised in
+  // intent/generation.spec.ts using registered tools and the real service.
+  vi.spyOn(IntentService.prototype, 'validateGeneration').mockResolvedValue({} as never)
   const tools: ToolDefinition[] = []
   const installSection = vi.fn()
   const hasWebServer = options.webServer ?? true
@@ -68,6 +72,8 @@ function toolByName(tools: ToolDefinition[], name: string): ToolDefinition {
   if (tool === undefined) throw new Error(`missing tool ${name}`)
   return tool
 }
+
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('image tool registration', () => {
   it('routes native Google generation, batch generation and edits through the configured protocol', async () => {
@@ -217,11 +223,11 @@ describe('image tool registration', () => {
   it('installs the settings section through the modern service API', () => {
     const { ctx, tools, installSection } = harnessContext()
     apply(ctx, { provider: 'google', saveToWorkspace: false })
-    expect(tools.map(tool => tool.name)).toEqual(['canvas_state', 'view_canvas', 'generate_image', 'generate_images', 'edit_image', 'find_inspiration'])
+    expect(tools.map(tool => tool.name)).toEqual(['intent_tags', 'clarify_intent', 'compile_intent_prompt', 'record_intent_result', 'canvas_state', 'view_canvas', 'generate_image', 'generate_images', 'edit_image', 'find_inspiration'])
     expect(installSection).toHaveBeenCalledTimes(1)
     const [owner, ns, schema, entry, hooks] = installSection.mock.calls[0] as unknown as [Context, string, unknown, unknown, { setSource(): void; onChange(): void }]
     expect(owner).toBe(ctx)
-    expect(ns).toBe('image-generation')
+    expect(ns).toBe('intent-canvas')
     expect((schema as { toJSON?(): unknown }).toJSON).toBeTypeOf('function')
     expect(entry).toMatchObject({ provider: 'google', saveToWorkspace: false })
     expect(hooks.setSource).toBeTypeOf('function')
@@ -234,7 +240,29 @@ describe('image tool registration', () => {
   it('registers canvas tools, generate_image, and edit_image', () => {
     const { ctx, tools } = harnessContext()
     apply(ctx, { provider: 'google', saveToWorkspace: false })
-    expect(tools.map(tool => tool.name)).toEqual(['canvas_state', 'view_canvas', 'generate_image', 'generate_images', 'edit_image', 'find_inspiration'])
+    expect(tools.map(tool => tool.name)).toEqual(['intent_tags', 'clarify_intent', 'compile_intent_prompt', 'record_intent_result', 'canvas_state', 'view_canvas', 'generate_image', 'generate_images', 'edit_image', 'find_inspiration'])
+  })
+
+  /**
+   * The generation tools must not tell the model to write a prompt, because the
+   * IntentCanvas rules say the opposite. Two contradicting instructions in one
+   * context is how durable style tags get dropped, so the contract is asserted
+   * here: every generation tool points at the compiler, and none of them asks
+   * for a hand-written "complete prompt".
+   */
+  it('routes every generation tool through the prompt compiler', () => {
+    const { ctx, tools } = harnessContext()
+    apply(ctx, { provider: 'google', saveToWorkspace: false })
+    for (const name of ['generate_image', 'generate_images', 'edit_image']) {
+      const tool = toolByName(tools, name)
+      expect(tool.description, `${name} must point at compile_intent_prompt`).toContain('compile_intent_prompt')
+      expect(tool.description, `${name} must not ask for a hand-written prompt`).not.toMatch(/give a complete visual prompt/i)
+      expect(tool.description, `${name} must forbid rewriting the prompt`).toMatch(/never write|do not write/i)
+    }
+    // find_inspiration offers reference material, not a prompt to paste.
+    const inspiration = toolByName(tools, 'find_inspiration')
+    expect(inspiration.description).toContain('reference material')
+    expect(inspiration.description).not.toMatch(/reusable with generate_image/i)
   })
 
   it('does not require webServer, so headless, acp and sdk profiles can activate it', async () => {
@@ -245,7 +273,7 @@ describe('image tool registration', () => {
   it('registers every tool without a webServer and mounts no routes', async () => {
     const { ctx, tools } = harnessContext({ webServer: false })
     apply(ctx, { provider: 'google', googleNative: true, googleEndpoint: 'https://relay.example/v1beta', googleModel: 'gemini-3-pro-image', saveToWorkspace: false })
-    expect(tools.map(tool => tool.name)).toEqual(['canvas_state', 'view_canvas', 'generate_image', 'generate_images', 'edit_image', 'find_inspiration'])
+    expect(tools.map(tool => tool.name)).toEqual(['intent_tags', 'clarify_intent', 'compile_intent_prompt', 'record_intent_result', 'canvas_state', 'view_canvas', 'generate_image', 'generate_images', 'edit_image', 'find_inspiration'])
     const fetchMock = vi.fn(async () => Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: 'iVBORw0KGgo=', mimeType: 'image/png' } }] } }] }))
     vi.stubGlobal('fetch', fetchMock)
     await toolByName(tools, 'generate_image').execute({ prompt: 'one' }, { signal: new AbortController().signal } as never)
@@ -256,8 +284,8 @@ describe('image tool registration', () => {
     const { ctx } = harnessContext()
     apply(ctx, { provider: 'google', saveToWorkspace: false })
     const paths = vi.mocked((ctx as unknown as { webServer: { register: (route: { path: string }) => unknown } }).webServer.register).mock.calls.map(([route]) => route.path)
-    expect(paths).toHaveLength(21)
-    expect(new Set(paths).size).toBe(21)
+    expect(paths).toHaveLength(22)
+    expect(new Set(paths).size).toBe(22)
     expect(paths).toContain(ZIP_ROUTE)
     expect(paths).toContain(THUMB_ROUTE)
     expect(paths).toContain(VAULT_DELETE_ROUTE)
@@ -585,7 +613,7 @@ describe('image tool registration', () => {
     await expect(toolByName(tools, 'generate_image').execute(
       { prompt: 'a portrait' },
       { signal: new AbortController().signal } as never,
-    )).rejects.toThrow('generate_image requires the Google Gemini API key; configure it in Settings > Plugins > Image generation.')
+    )).rejects.toThrow('generate_image requires the Google Gemini API key; open the IntentCanvas plugin page (sidebar → Plugins → IntentCanvas) and configure it there.')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -603,7 +631,7 @@ describe('image tool registration', () => {
     await expect(toolByName(tools, 'edit_image').execute(
       { prompt: 'restyle it' },
       execWithUserImages('sha256:source-image'),
-    )).rejects.toThrow('edit_image requires the OpenAI API key; configure it in Settings > Plugins > Image generation.')
+    )).rejects.toThrow('edit_image requires the OpenAI API key; open the IntentCanvas plugin page (sidebar → Plugins → IntentCanvas) and configure it there.')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -634,7 +662,7 @@ describe('image tool registration', () => {
       output_image: { data: Buffer.from('fake').toString('base64'), mime_type: 'image/jpeg' },
     }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    apply(ctx, { provider: 'google', saveToWorkspace: false })
+    apply(ctx, { provider: 'google', googleBackend: 'gemini', saveToWorkspace: false })
 
     const value = await toolByName(tools, 'generate_image').execute(
       { prompt: 'a portrait' },
@@ -652,7 +680,7 @@ describe('image tool registration', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ output_image: { data: Buffer.from('two').toString('base64'), mime_type: 'image/jpeg' } }), { status: 200 }))
       .mockResolvedValueOnce(new Response('boom', { status: 500 }))
     vi.stubGlobal('fetch', fetchMock)
-    apply(ctx, { provider: 'google', saveToWorkspace: false })
+    apply(ctx, { provider: 'google', googleBackend: 'gemini', saveToWorkspace: false })
 
     const value = await toolByName(tools, 'generate_images').execute(
       { prompts: ['first prompt', 'second prompt', 'third prompt'] },
@@ -695,7 +723,7 @@ describe('image tool registration', () => {
     const content = tool.output.render({ prompts }, value as never)
     expect(content.filter(block => block.type === 'image')).toEqual(images.map(image => ({ type: 'image', attachment: image.attachment })))
     const meta = tool.output.presentationMeta?.({ prompts }, value as never)
-    expect(meta).toMatchObject({ kind: 'dsh-image-gen-batch', images })
+    expect(meta).toMatchObject({ kind: 'intent-canvas-batch', images })
 
     const definition = createImageResultDefinition()
     const native = { type: 'tool/result', seq: 10, data: { turn: 1, meta } }
@@ -744,7 +772,7 @@ describe('image tool registration', () => {
       return new Response(JSON.stringify(body), { status: 200 })
     })
     vi.stubGlobal('fetch', fetchMock)
-    apply(ctx, { provider: 'google', saveToWorkspace: false })
+    apply(ctx, { provider: 'google', googleBackend: 'gemini', saveToWorkspace: false })
 
     const value = await toolByName(tools, 'generate_image').execute(
       { prompt: 'a portrait', provider: 'openai', model: 'gpt-image-1.5-max' },

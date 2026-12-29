@@ -4,6 +4,7 @@ import type { AspectRatio, ImageSize } from './config.js'
 import { guardedFetch, readResponseBody } from './fetch-diagnostics.js'
 import { redactSecrets } from './redact.js'
 import { detectImageMediaType } from './reference-image.js'
+import { DEFAULT_GOOGLE_LOCATION } from './shared.js'
 
 const ERROR_LIMIT = 4096
 const REQUESTED_MEDIA_TYPE = 'image/jpeg'
@@ -80,6 +81,10 @@ async function requestGoogleImage(input: GoogleRequestBase & {
 }): Promise<GeneratedImage> {
   const label = `Google image ${input.operation}`
   const endpoint = input.native ? nativeGoogleUrl(input.endpoint, input.model).toString() : input.endpoint
+  if (input.native && /^gemini-nano-banana-3(?:$|[-@])/i.test(bareGoogleModelId(input.model))
+    && /\/locations\/(?!global(?:\/|$))/.test(new URL(endpoint).pathname)) {
+    throw new Error('gemini-nano-banana-3 is only available on the global Vertex AI endpoint; set the Google location to global.')
+  }
   const body = input.native ? {
     contents: [{ role: 'user', parts: input.nativeParts }],
     generationConfig: {
@@ -103,7 +108,23 @@ async function requestGoogleImage(input: GoogleRequestBase & {
     body: JSON.stringify(body),
   }), input.apiKey)
   const text = await readBoundedText(response, Math.ceil(input.maxBytes * 1.4) + ERROR_LIMIT, label)
-  if (!response.ok) throw new Error(`${label} failed (${response.status}): ${redactSecrets(text, input.apiKey).slice(0, ERROR_LIMIT)}`)
+  if (!response.ok) {
+    let hint = ''
+    if (input.native) {
+      const host = new URL(endpoint).hostname
+      if (host === 'aiplatform.googleapis.com') {
+        const express = !/\/projects\//.test(new URL(endpoint).pathname)
+        if (response.status === 401 || response.status === 403) {
+          hint = express
+            ? ' Vertex AI express mode accepts a Gemini platform API key in the x-goog-api-key header; check that the key is valid and enabled for the Gemini platform.'
+            : ' Vertex AI requires a standard Google Cloud API key with the Vertex AI User role and a project with billing and aiplatform.googleapis.com enabled.'
+        } else if (response.status === 404 && /^gemini-nano-banana-3(?:$|[-@])/i.test(bareGoogleModelId(input.model))) {
+          hint = ' Check that the base URL is https://aiplatform.googleapis.com/v1beta1 and that gemini-nano-banana-3 is available to this key on the global endpoint.'
+        }
+      }
+    }
+    throw new Error(`${label} failed (${response.status}): ${redactSecrets(text, input.apiKey).slice(0, ERROR_LIMIT)}${hint}`)
+  }
   let payload: unknown
   try {
     payload = JSON.parse(text)
@@ -122,13 +143,79 @@ async function requestGoogleImage(input: GoogleRequestBase & {
   return { data, mediaType }
 }
 
+/**
+ * Build a full Vertex AI generateContent URL for an API-key request.
+ *
+ * `base` may be the versioned Vertex base
+ * (https://aiplatform.googleapis.com/v1beta1), a custom proxy base, a
+ * project/location path, or an already complete model URL. An empty `project`
+ * builds the express-mode path (`/publishers/google/models/<model>`), which
+ * needs only the API key; with a project the standard project/location path is
+ * used (gemini-nano-banana-3 is served only from locations/global).
+ */
+export function vertexGoogleEndpoint(base: string, project: string, location: string, model: string): string {
+  let url: URL
+  try { url = new URL(base) } catch { throw new Error('Google endpoint must be an absolute URL') }
+  const modelId = encodeURIComponent(bareGoogleModelId(model))
+  const path = url.pathname.replace(/\/+$/, '')
+  // Already points at a model (or a model collection): keep the prefix and
+  // swap in the requested model so a per-call model override still works.
+  if (/\/models\/[^/]+(?::generateContent)?$/.test(path)) {
+    url.pathname = path.replace(/\/models\/[^/]+(?::generateContent)?$/, `/models/${modelId}:generateContent`)
+    return url.toString()
+  }
+  if (/\/models$/.test(path)) {
+    url.pathname = `${path}/${modelId}:generateContent`
+    return url.toString()
+  }
+  if (/\/publishers\/google$/.test(path)) {
+    url.pathname = `${path}/models/${modelId}:generateContent`
+    return url.toString()
+  }
+  if (/\/projects\/[^/]+\/locations\/[^/]+$/.test(path)) {
+    url.pathname = `${path}/publishers/google/models/${modelId}:generateContent`
+    return url.toString()
+  }
+  const versioned = /\/(?:v1(?:beta1)?|v1beta)$/.test(path)
+  const prefix = versioned ? path : `${path}/v1beta1`
+  const projectId = project.trim()
+  const locationId = location.trim() || DEFAULT_GOOGLE_LOCATION
+  const resource = projectId.length > 0
+    ? `/projects/${encodeURIComponent(projectId)}/locations/${encodeURIComponent(locationId)}/publishers/google/models/${modelId}:generateContent`
+    : `/publishers/google/models/${modelId}:generateContent`
+  url.pathname = `${prefix}${resource}`
+  return url.toString()
+}
+
+/** The Vertex publisher-model list endpoint (v1beta1 exposes `publishers.models.list`). */
+export function vertexGoogleModelsEndpoint(endpoint: string): string {
+  const fallback = 'https://aiplatform.googleapis.com/v1beta1/publishers/google/models'
+  let url: URL
+  try { url = new URL(endpoint) } catch { return fallback }
+  url.search = ''
+  url.hash = ''
+  const path = url.pathname.replace(/\/+$/, '')
+    .replace(/\/(?:projects|publishers)\/.*$/, '')
+    .replace(/\/(?:v1(?:beta1)?|v1beta)$/, '')
+  url.pathname = `${path}/v1beta1/publishers/google/models`
+  return url.toString()
+}
+
 /** Accept a versioned base, the existing interactions URL, or a full native URL. */
 function nativeGoogleUrl(endpoint: string, model?: string): URL {
   let url: URL
   try { url = new URL(endpoint) } catch { throw new Error('Google endpoint must be an absolute URL') }
   const base = url.pathname.replace(/\/+$/, '').replace(/\/(?:interactions|models(?:\/[^/]+:generateContent)?)$/, '')
-  url.pathname = `${base}/models${model === undefined ? '' : `/${encodeURIComponent(model.replace(/^models\//, ''))}:generateContent`}`
+  url.pathname = `${base}/models${model === undefined ? '' : `/${encodeURIComponent(bareGoogleModelId(model))}:generateContent`}`
   return url
+}
+
+/** Strip any `models/` or `publishers/google/models/` prefix from a model id. */
+function bareGoogleModelId(model: string): string {
+  const trimmed = model.trim().replace(/^models\//, '')
+  const marker = '/models/'
+  const index = trimmed.lastIndexOf(marker)
+  return index >= 0 ? trimmed.slice(index + marker.length) : trimmed
 }
 
 /** The settings probe and model picker use the same base as image requests. */

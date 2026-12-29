@@ -15,10 +15,10 @@ export interface SettingsScope<T> {
   /** New hosts return true/false; legacy settings scopes resolve to void. */
   set(field: string, value: unknown): Promise<boolean | void>
 }
-import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import {
   CLOUD_CREDENTIAL_REFS,
@@ -26,6 +26,7 @@ import {
   DEFAULT_BASE_URLS,
   DEFAULT_CLOUD_TIMEOUT_MS,
   DEFAULT_COMFYUI_TIMEOUT_MS,
+  DEFAULT_GEMINI_ENDPOINT,
   DEFAULT_MODELS,
   IMAGE_GENERATION_ENTRY_ID,
   IMAGE_GENERATION_NAMESPACE,
@@ -39,7 +40,9 @@ import {
   TEST_CONNECTION_ROUTE,
   activeComfyUIWorkflow,
   cloudCredentialRef,
+  googleBackendOf,
   isSubscriptionProvider,
+  normalizeGoogleEndpoint,
   openAICompatKeyRef,
   resolveComfyUIWorkflows,
   resolveOpenAICompatChannels,
@@ -47,6 +50,7 @@ import {
   uniqueComfyUIWorkflowName,
   type CloudImageProvider,
   type ComfyUIWorkflowEntry,
+  type GoogleBackend,
   type OpenAICompatChannel,
   type ImageProvider,
   type StudioGenerateResponse,
@@ -73,6 +77,7 @@ import { parseExtraFields, parseSizeTable } from './output-settings.js'
 import { DEFAULT_COMPAT_QUALITIES, validateOfficialSize } from '../openai-output.js'
 import { ImageProviderPill, PROVIDER_PILL_STYLE, type ProviderPillFace } from './provider-pill.js'
 import { writeSetting } from './settings-write.js'
+import { IntentTagPanel, INTENT_PANEL_STYLE, type IntentPanelProps, type PanelLocale } from './intent-panel.js'
 
 /** Build timestamp injected by tsdown at bundle time. */
 declare const __CANVAS_BUILD_TS__: string
@@ -81,7 +86,7 @@ declare const __CANVAS_BUILD_TS__: string
 // stale host webview cache is provable from the browser console. The typeof
 // guard keeps the module importable where the define is absent (vitest).
 if (typeof __CANVAS_BUILD_TS__ !== 'undefined') {
-  console.info(`[dsh-image-gen] canvas bundle ${__CANVAS_BUILD_TS__}`)
+  console.info(`[intent-canvas] canvas bundle ${__CANVAS_BUILD_TS__}`)
 }
 
 type Provider = ImageProvider
@@ -90,7 +95,10 @@ type ProviderRows = Record<ProviderRowTarget, ProviderRowState>
 interface ImageSettings {
   provider?: Provider
   cloudTimeoutMs?: number
+  googleBackend?: GoogleBackend
   googleModel?: string
+  googleProject?: string
+  googleLocation?: string
   googleEndpoint?: string
   googleNative?: boolean
   openaiBaseURL?: string
@@ -166,7 +174,7 @@ interface SettingsFace {
   locale?: LocaleService | undefined
   credentialEvents?: CredentialEvents | undefined
 }
-type SettingsCardProps = PropsRuntime<'settings.plugins.tab'> & InjectFace<SettingsFace>
+type SettingsCardProps = Partial<PropsRuntime<'plugins.bundle.config'>> & InjectFace<SettingsFace>
 type SlotInject = (key: string, factory: () => () => void) => void
 
 interface ModernUiConversation {
@@ -174,9 +182,9 @@ interface ModernUiConversation {
 }
 
 /** Right-sidebar tab-type registration id (DSH 0.1.5 `sidebarRightTabs`). */
-const SIDEBAR_STUDIO_TAB_ID = 'dsh-image-gen/studio'
+const SIDEBAR_STUDIO_TAB_ID = 'intent-canvas/studio'
 /** The tab kind: a page type opened by kind, recognizing no resource address. */
-const SIDEBAR_STUDIO_TAB_KIND = 'dsh-image-gen-studio'
+const SIDEBAR_STUDIO_TAB_KIND = 'intent-canvas-studio'
 /**
  * Runtime face of DSH 0.1.5's `sidebarRightTabs` service (stage one of a
  * right-sidebar tab type's registration). Kept local and duck-typed: hosts
@@ -237,7 +245,7 @@ export function apply(ctx: Context): void {
     ?? degradedScope<ImageSettings>()
   const locale = ctx.get('locale') as LocaleService | undefined
   const promotion = { enabled: false }
-  ctx.effect(() => installDatalistScrollFix() || (() => {}), 'dsh-image-gen: datalist scroll handling')
+  ctx.effect(() => installDatalistScrollFix() || (() => {}), 'intent-canvas: datalist scroll handling')
 
   ;(ctx.inject as unknown as (services: string[], callback: (owner: Context) => void) => void)(
     ['sessions'],
@@ -245,27 +253,36 @@ export function apply(ctx: Context): void {
       const sessions = owner.get('sessions') as CanvasSessions | undefined
       if (typeof sessions?.binding !== 'function' || typeof sessions.list?.subscribe !== 'function') return
       const selection = createCanvasSessionSelection()
-      owner.effect(() => startConversationLandings(sessions, selection), 'dsh-image-gen: live canvas images')
+      owner.effect(() => startConversationLandings(sessions, selection), 'intent-canvas: live canvas images')
       // Optional injection keeps old hosts working and also handles uiSession
       // becoming available after the session controller has already started.
       ;(owner.inject as unknown as (services: string[], callback: (uiOwner: Context) => void) => void)(['uiSession'], uiOwner => {
         const ui = uiOwner.get('uiSession') as { adapter?: { current?: CanvasSessionSelection } } | undefined
         const current = ui?.adapter?.current
         if (typeof current?.getSnapshot !== 'function' || typeof current.subscribe !== 'function') return
-        uiOwner.effect(() => selection.bind(current), 'dsh-image-gen: current canvas session')
+        uiOwner.effect(() => selection.bind(current), 'intent-canvas: current canvas session')
       })
     },
   )
 
   ctx.effect(() => {
     const style = document.createElement('style')
-    style.dataset.plugin = 'dsh-image-gen'
+    style.dataset.plugin = 'intent-canvas'
     style.textContent = `${PLUGIN_STYLE}\n${STUDIO_STYLE}\n${INSPIRATION_STYLE}\n${PROVIDER_PILL_STYLE}\n${TL_CSS}\n${TL_THEME_CSS}`
     document.head.appendChild(style)
     return () => {
       style.remove()
     }
-  }, 'dsh-image-gen: styles')
+  }, 'intent-canvas: styles')
+  // The IntentCanvas panel and the revision badge are the new surfaces; their
+  // styles live beside them so unmounting removes them with the component.
+  ctx.effect(() => {
+    const style = document.createElement('style')
+    style.dataset.plugin = 'intent-canvas-tags'
+    style.textContent = INTENT_PANEL_STYLE
+    document.head.appendChild(style)
+    return () => { style.remove() }
+  }, 'intent-canvas: tag panel styles')
 
   // One-time cleanup: the workflow canvas tab was removed; drop its orphaned
   // IndexedDB database. Best-effort only: a missing database succeeds
@@ -283,13 +300,13 @@ export function apply(ctx: Context): void {
     (owner) => {
       const uiConversation = asModernUiConversation(owner.get('uiConversation'))
       if (uiConversation === undefined) {
-        throw new Error('dsh-image-gen: uiConversation has an incompatible interface')
+        throw new Error('intent-canvas: uiConversation has an incompatible interface')
       }
       promotion.enabled = true
       const ownerRegister = owner.slots.register.bind(owner.slots) as unknown as (options: object, component: unknown) => () => void
       owner.effect(
       () => uiConversation.events.register(createImageResultDefinition()),
-      'dsh-image-gen: promoted image result node',
+      'intent-canvas: promoted image result node',
       )
       ;(owner.slots.inject as SlotInject)('conversation.chat.node', () => ownerRegister({
         name: 'conversation.chat.node',
@@ -307,7 +324,7 @@ export function apply(ctx: Context): void {
     const remote = ctx.get('remote') as { $on?: (event: 'credentials/reference-updated', listener: () => void) => () => void } | undefined
     if (typeof remote?.$on !== 'function') return () => {}
     return remote.$on('credentials/reference-updated', notifyCredentialsUpdated)
-  }, 'dsh-image-gen: credential events')
+  }, 'intent-canvas: credential events')
   const credentialEvents: CredentialEvents = {
     listen(callback: () => void): () => void {
       credentialListeners.add(callback)
@@ -330,8 +347,8 @@ export function apply(ctx: Context): void {
     ;(owner.slots.inject as (key: string, factory: () => () => void) => void)('plugins.bundle.config', () => ownerRegister({
       name: 'plugins.bundle.config',
       // Keyed slots select by bundle package name, and this plugin ships as the
-      // 'dsh-image-gen' bundle.
-      key: 'dsh-image-gen',
+      // 'intent-canvas' bundle.
+      key: 'intent-canvas',
       locale,
       inject: injectSettingsFace,
     }, ImageGenerationSettingsCard))
@@ -381,12 +398,21 @@ export function apply(ctx: Context): void {
   const credentialsAvailable = (): boolean => credentialsRef.current !== undefined
   injectSettingsItem(ctx)
   injectComposerPill(ctx)
+  // 2b. IntentCanvas tag panel: the ambient dock below the composer keeps the
+  // user's semantic constraints visible beside the conversation, so the
+  // conversation, the panel, and the gallery all describe the same state.
+  ctx.slots.inject('conversation.composer.dock', () => register({
+    name: 'conversation.composer.dock',
+    id: 'intent-canvas-tags',
+    order: 4,
+    inject: (): IntentPanelProps => ({ locale: locale as PanelLocale | undefined }),
+  }, IntentTagPanel))
   // Preview cores can expose the credentials service after this plugin loads:
   // adopt it late and refresh every mounted card through the shared events.
   ctx.inject(['remote.credentials'], (remoteCtx) => {
     const credentials = asCredentialsRemote(remoteCtx.get('remote.credentials'))
     if (credentials === undefined) {
-      console.warn('dsh-image-gen: remote.credentials resolved with an incompatible interface; key settings stay degraded')
+      console.warn('intent-canvas: remote.credentials resolved with an incompatible interface; key settings stay degraded')
       return
     }
     credentialsRef.current = credentials
@@ -447,7 +473,7 @@ export function apply(ctx: Context): void {
         priority: 'extension',
         title: () => sidebarTitle(),
         guide: [{ order: 100, title: () => sidebarTitle() }],
-      }), 'dsh-image-gen: sidebar studio tab type')
+      }), 'intent-canvas: sidebar studio tab type')
       // Stage two - the body, keyed by the definition id.
       const ownerRegister = owner.slots.register.bind(owner.slots) as unknown as (options: object, component: unknown) => () => void
       ;(owner.slots.inject as (key: string, factory: () => () => void) => void)('sidebar.right.pane.tab', () => ownerRegister({
@@ -521,6 +547,9 @@ interface ProviderRowState {
   models: string[]
   editModel: string
   baseURL: string
+  googleBackend: GoogleBackend
+  googleProject: string
+  googleLocation: string
   googleNative: boolean
   keyInput: string
   keyStatus: KeyStatus
@@ -560,6 +589,9 @@ function emptyProviderRow(): ProviderRowState {
     models: [],
     editModel: '',
     baseURL: '',
+    googleBackend: 'vertex',
+    googleProject: '',
+    googleLocation: 'global',
     googleNative: false,
     keyInput: '',
     keyStatus: 'checking',
@@ -678,7 +710,12 @@ function rowsFromSettings(value: ImageSettings | undefined): ProviderRows {
       ...emptyProviderRow(),
       model: modelOf(provider, value),
       baseURL: baseURLOf(provider, value),
-      ...(provider === 'google' ? { googleNative: value?.googleNative === true } : {}),
+      ...(provider === 'google' ? {
+        googleNative: value?.googleNative === true,
+        googleBackend: googleBackendOf(value ?? {}),
+        googleProject: value?.googleProject ?? '',
+        googleLocation: value?.googleLocation?.trim() || 'global',
+      } : {}),
       ...(provider === 'openai' ? { sizeTableText: editExtraTextOf(value?.openaiSizes) } : {}),
       ...(provider === 'comfyui' ? {
         workflows: resolveComfyUIWorkflows(value ?? {}),
@@ -717,7 +754,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
   const [cloudTimeoutSeconds, setCloudTimeoutSeconds] = useState(() => (props.scope.getSnapshot().value?.cloudTimeoutMs ?? DEFAULT_CLOUD_TIMEOUT_MS) / 1000)
   const [cloudTimeoutMessage, setCloudTimeoutMessage] = useState('')
   const [saveToWorkspace, setSaveToWorkspace] = useState(() => props.scope.getSnapshot().value?.saveToWorkspace ?? true)
-  const [workspaceFolder, setWorkspaceFolder] = useState(() => props.scope.getSnapshot().value?.workspaceFolder ?? 'dsh-image-gen')
+  const [workspaceFolder, setWorkspaceFolder] = useState(() => props.scope.getSnapshot().value?.workspaceFolder ?? 'intent-canvas')
   const [showPill, setShowPill] = useState(() => props.scope.getSnapshot().value?.showProviderPill === true)
   const [uiMessage, setUiMessage] = useState('')
   const [uiMessageIsError, setUiMessageIsError] = useState(false)
@@ -899,6 +936,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
     'chatgpt-sub': t('providerChatGPTSub'),
     'grok-sub': t('providerGrokSub'),
     'google-sub': t('providerGoogleSub'),
+    mock: 'IntentCanvas Mock',
   }
 
   useEffect(() => {
@@ -906,7 +944,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
     setDefaultProvider(value?.provider ?? 'google')
     setCloudTimeoutSeconds((value?.cloudTimeoutMs ?? DEFAULT_CLOUD_TIMEOUT_MS) / 1000)
     setSaveToWorkspace(value?.saveToWorkspace ?? true)
-    setWorkspaceFolder(value?.workspaceFolder ?? 'dsh-image-gen')
+    setWorkspaceFolder(value?.workspaceFolder ?? 'intent-canvas')
     setShowPill(value?.showProviderPill === true)
     setRows(current => {
       const next = { ...current }
@@ -1032,7 +1070,9 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
         await saveSetting('comfyuiWorkflowJson', activeEntry === undefined ? '' : activeEntry.json)
         await saveSetting('comfyuiWorkflowName', activeEntry === undefined ? '' : activeEntry.name)
         await saveSetting('comfyuiTimeoutMs', Math.max(1, Math.round(row.timeoutSeconds)) * 1000)
-      } else if (isSubscriptionProvider(provider)) {
+      } else if (isSubscriptionProvider(provider) || provider === 'mock') {
+        // Subscription channels and the offline provider have no editable
+        // endpoint or model row; their settings are fixed by the provider.
         await Promise.resolve()
       } else {
         const editExtra = provider === 'openai-compat' ? parseExtraFields(row.editExtraText, t('editExtraInvalid')) : {}
@@ -1041,7 +1081,12 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
         if (provider === 'openai') for (const tiers of Object.values(sizeTable)) for (const size of Object.values(tiers)) validateOfficialSize(row.model, size)
         await saveSetting(modelFieldOf(provider), row.model)
         await saveSetting(baseURLFieldOf(provider), row.baseURL)
-        if (provider === 'google') await saveSetting('googleNative', row.googleNative)
+        if (provider === 'google') {
+          await saveSetting('googleBackend', row.googleBackend)
+          await saveSetting('googleProject', row.googleProject.trim())
+          await saveSetting('googleLocation', row.googleLocation.trim() || 'global')
+          await saveSetting('googleNative', row.googleNative)
+        }
         if (provider === 'openai') await saveSetting('openaiSizes', sizeTable)
         if (provider === 'openai-compat') {
           await saveSetting('openaiCompatLabel', row.label.trim())
@@ -1142,7 +1187,14 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
     if (address.length === 0) return t('endpointRequired')
     const savedAddress = channel === undefined ? baseURLOf(provider, props.scope.getSnapshot().value) : channel.baseURL
     if (address !== savedAddress.trim()) return t('saveEndpointFirst')
-    if (provider === 'google' && row.googleNative !== (props.scope.getSnapshot().value?.googleNative === true)) return t('saveGoogleProtocolFirst')
+    if (provider === 'google') {
+      const saved = props.scope.getSnapshot().value
+      if (row.googleBackend !== googleBackendOf(saved ?? {})) return t('saveGoogleSettingsFirst')
+      if (row.googleBackend === 'vertex') {
+        if (row.googleProject.trim() !== (saved?.googleProject ?? '').trim()) return t('saveGoogleSettingsFirst')
+        if ((row.googleLocation.trim() || 'global') !== ((saved?.googleLocation ?? '').trim() || 'global')) return t('saveGoogleSettingsFirst')
+      } else if (row.googleNative !== (saved?.googleNative === true)) return t('saveGoogleProtocolFirst')
+    }
     return undefined
   }
 
@@ -1330,12 +1382,12 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
   /** Folder input persists on Enter or blur; no save button needed. */
   const commitWorkspaceFolder = (): void => {
     const next = workspaceFolder.trim()
-    if (next === (snapshot.value?.workspaceFolder ?? 'dsh-image-gen')) return
+    if (next === (snapshot.value?.workspaceFolder ?? 'intent-canvas')) return
     setWorkspaceMessage(''); setWorkspaceMessageIsError(false)
     void saveSetting('workspaceFolder', next).then(() => {
       setWorkspaceMessage(t('saved'))
     }).catch((cause: unknown) => {
-      setWorkspaceFolder(snapshot.value?.workspaceFolder ?? 'dsh-image-gen')
+      setWorkspaceFolder(snapshot.value?.workspaceFolder ?? 'intent-canvas')
       setWorkspaceMessage(cause instanceof Error ? cause.message : String(cause))
       setWorkspaceMessageIsError(true)
     })
@@ -1368,6 +1420,12 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
     const compatModelChoices = provider === 'openai-compat'
       ? resolveOpenAICompatModels({ openaiCompatModel: row.model, openaiCompatModels: [...row.models, ...row.modelOptions] })
       : []
+    const googleHintKey: DictKey = provider === 'google'
+      ? row.googleBackend === 'vertex'
+        ? 'endpointHintGoogleVertex'
+        : row.googleNative ? 'endpointHintGoogleNative' : 'endpointHintGoogle'
+      : CLOUD_HINT_KEYS[provider]
+    const defaultBaseURL = provider === 'google' && row.googleBackend === 'gemini' ? DEFAULT_GEMINI_ENDPOINT : DEFAULT_BASE_URLS[provider]
     return (
       <div className="dsh-ig-provider-body">
         <form onSubmit={(event) => { event.preventDefault(); void saveProviderRow(provider, channel) }}>
@@ -1393,25 +1451,79 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
                 : keyReadOnly ? t('keyReadOnly', { source: row.keyInfo?.source ?? '' })
                 : t('apiKeyHint', { key: keyRef })}
             </span>
+            {provider === 'google' && row.googleBackend === 'vertex' ? (
+              <span className="dsh-ig-hint">{t('googleVertexKeyHint', { key: keyRef })}</span>
+            ) : null}
           </label>
+          {provider === 'google' ? (
+            <label className="dsh-ig-field">
+              <span className="dsh-ig-label">{t('googleBackend')}</span>
+              <select
+                className="dsh-ig-input"
+                value={row.googleBackend}
+                onChange={event => {
+                  const next: GoogleBackend = event.target.value === 'gemini' ? 'gemini' : 'vertex'
+                  const previousDefault = row.googleBackend === 'gemini' ? DEFAULT_GEMINI_ENDPOINT : DEFAULT_BASE_URLS.google
+                  const nextDefault = next === 'gemini' ? DEFAULT_GEMINI_ENDPOINT : DEFAULT_BASE_URLS.google
+                  update({
+                    googleBackend: next,
+                    baseURL: row.baseURL.trim() === '' || row.baseURL === previousDefault ? nextDefault : row.baseURL,
+                  })
+                }}
+                disabled={!settingsWritable}
+              >
+                <option value="vertex">{t('googleBackendVertex')}</option>
+                <option value="gemini">{t('googleBackendGemini')}</option>
+              </select>
+            </label>
+          ) : null}
           <label className="dsh-ig-field">
             <span className="dsh-ig-label">{t('endpoint')}</span>
             <div className="dsh-ig-input-group">
               <input className="dsh-ig-input" type="url" value={row.baseURL} onChange={event => { update({ baseURL: event.target.value }) }} required disabled={!settingsWritable} />
               {provider !== 'openai-compat' ? (
-                <button type="button" className="dsh-ig-btn-reset" title={t('resetTitle')} onClick={() => { update({ baseURL: DEFAULT_BASE_URLS[provider] }) }} disabled={!settingsWritable}>{t('reset')}</button>
+                <button type="button" className="dsh-ig-btn-reset" title={t('resetTitle')} onClick={() => { update({ baseURL: defaultBaseURL }) }} disabled={!settingsWritable}>{t('reset')}</button>
               ) : null}
             </div>
-            <span className="dsh-ig-hint">{t(provider === 'google' && row.googleNative ? 'endpointHintGoogleNative' : CLOUD_HINT_KEYS[provider])}</span>
+            <span className="dsh-ig-hint">{t(googleHintKey)}</span>
           </label>
           {provider === 'google' ? (
-            <label className="dsh-ig-field">
-              <span className="dsh-ig-label">{t('googleProtocol')}</span>
-              <select className="dsh-ig-input" value={row.googleNative ? 'native' : 'interactions'} onChange={event => { update({ googleNative: event.target.value === 'native' }) }} disabled={!settingsWritable}>
-                <option value="interactions">{t('googleInteractions')}</option>
-                <option value="native">{t('googleNative')}</option>
-              </select>
-            </label>
+            row.googleBackend === 'vertex' ? (
+              <>
+                <label className="dsh-ig-field">
+                  <span className="dsh-ig-label">{t('googleProject')}</span>
+                  <input
+                    className="dsh-ig-input"
+                    value={row.googleProject}
+                    onChange={event => { update({ googleProject: event.target.value }) }}
+                    placeholder="(optional) my-google-cloud-project"
+                    autoComplete="off"
+                    disabled={!settingsWritable}
+                  />
+                  <span className="dsh-ig-hint">{t('googleProjectHint')}</span>
+                </label>
+                <label className="dsh-ig-field">
+                  <span className="dsh-ig-label">{t('googleLocation')}</span>
+                  <input
+                    className="dsh-ig-input"
+                    value={row.googleLocation}
+                    onChange={event => { update({ googleLocation: event.target.value }) }}
+                    placeholder="global"
+                    autoComplete="off"
+                    disabled={!settingsWritable}
+                  />
+                  <span className="dsh-ig-hint">{t('googleLocationHint')}</span>
+                </label>
+              </>
+            ) : (
+              <label className="dsh-ig-field">
+                <span className="dsh-ig-label">{t('googleProtocol')}</span>
+                <select className="dsh-ig-input" value={row.googleNative ? 'native' : 'interactions'} onChange={event => { update({ googleNative: event.target.value === 'native' }) }} disabled={!settingsWritable}>
+                  <option value="interactions">{t('googleInteractions')}</option>
+                  <option value="native">{t('googleNative')}</option>
+                </select>
+              </label>
+            )
           ) : null}
           <label className="dsh-ig-field">
             <span className="dsh-ig-label">{t(provider === 'openai-compat' ? 'defaultModel' : 'model')}</span>
@@ -1726,6 +1838,18 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
     )
   }
 
+  // The offline provider needs no credential, endpoint, or model: its body
+  // explains what it draws so a user can tell mock output from real output.
+  const renderMockBody = () => (
+    <div className="dsh-ig-provider-body">
+      <div className="dsh-ig-field">
+        <span className="dsh-ig-label">{t('mockSectionTitle')}</span>
+        <p className="dsh-ig-hint">{t('mockHint')}</p>
+        <p className="dsh-ig-hint" role="note">{t('mockProvenance')}</p>
+      </div>
+    </div>
+  )
+
   // Providers keep their collapse: the plugin page is the settings surface now,
   // and a dozen providers expanded at once would make it far too long. The row
   // carries no card chrome — the header is a plain row and the body sits
@@ -1748,7 +1872,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
           </button> : null}
         </div>
-        {row.expanded ? (provider === 'comfyui' ? renderComfyUIBody() : isSubscriptionProvider(provider) ? renderSubscriptionBody(provider) : renderCloudBody(provider)) : null}
+        {row.expanded ? (provider === 'comfyui' ? renderComfyUIBody() : isSubscriptionProvider(provider) ? renderSubscriptionBody(provider) : provider === 'mock' ? renderMockBody() : renderCloudBody(provider)) : null}
       </div>
     )
   }
@@ -1841,7 +1965,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
                   onChange={event => { setWorkspaceFolder(event.target.value) }}
                   onBlur={() => { commitWorkspaceFolder() }}
                   onKeyDown={event => { if (event.key === 'Enter') commitWorkspaceFolder() }}
-                  placeholder="dsh-image-gen"
+                  placeholder="intent-canvas"
                   disabled={!settingsWritable}
                 />
                 <span className="dsh-ig-hint">{t('folderHint')}</span>
@@ -1874,7 +1998,7 @@ export function ImageGenerationSettingsCard(props: SettingsCardProps) {
 function modelOf(provider: Provider, value: ImageSettings | undefined): string {
   const stored = provider === 'comfyui'
     ? activeComfyUIWorkflow(value ?? {})?.name
-    : isSubscriptionProvider(provider)
+    : isSubscriptionProvider(provider) || provider === 'mock'
       ? DEFAULT_MODELS[provider]
       : value?.[CLOUD_MODEL_FIELDS[provider as CloudImageProvider]]
   return typeof stored === 'string' && stored.length > 0 ? stored : DEFAULT_MODELS[provider]
@@ -1883,8 +2007,10 @@ function modelOf(provider: Provider, value: ImageSettings | undefined): string {
 function baseURLOf(provider: Provider, value: ImageSettings | undefined): string {
   const stored = provider === 'comfyui'
     ? value?.comfyuiBaseURL
-    : isSubscriptionProvider(provider)
+    : isSubscriptionProvider(provider) || provider === 'mock'
       ? ''
       : value?.[CLOUD_URL_FIELDS[provider as CloudImageProvider]]
-  return typeof stored === 'string' && stored.length > 0 ? stored : DEFAULT_BASE_URLS[provider]
+  if (provider === 'google' && googleBackendOf(value ?? {}) === 'vertex') return normalizeGoogleEndpoint(stored)
+  if (typeof stored === 'string' && stored.length > 0) return stored
+  return provider === 'google' && googleBackendOf(value ?? {}) === 'gemini' ? DEFAULT_GEMINI_ENDPOINT : DEFAULT_BASE_URLS[provider]
 }

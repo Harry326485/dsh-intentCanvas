@@ -123,7 +123,7 @@ export async function landTlItems(editor: Editor, items: readonly TlLandingItem[
           },
         })
       } catch (error) {
-        console.warn('[dsh-image-gen] canvas landing skipped (attachment unreadable):', item.galleryId, error)
+        console.warn('[intent-canvas] canvas landing skipped (attachment unreadable):', item.galleryId, error)
         if (isActive()) onUnreadable?.()
         continue
       }
@@ -260,7 +260,7 @@ export const StudioTlCanvas: FC<{ lang?: 'zh' | 'en' }> = memo(function StudioTl
           editor.updateInstanceState({ isGridMode: true })
           // One console line proves the editor booted inside the webview;
           // useful when the host page swallows render errors.
-          console.info(`[dsh-image-gen] tldraw mounted (instance ${editor.id})`)
+          console.info(`[intent-canvas] tldraw mounted (instance ${editor.id})`)
           // tldraw calls onMount after the local document has loaded.
           const stopLanding = registerTlLandingConsumer(items => {
             const generation = getTlLandingGeneration()
@@ -328,11 +328,11 @@ export const StudioTlCanvas: FC<{ lang?: 'zh' | 'en' }> = memo(function StudioTl
       void landTlItems(editor, [item], () => editorRef.current === editor && generation === getTlLandingGeneration(), () => setLandingError(true))
         .catch(error => {
           if (editorRef.current === editor) setLandingError(true)
-          console.warn('[dsh-image-gen] history image drop failed:', error)
+          console.warn('[intent-canvas] history image drop failed:', error)
         })
     }}>
       <Tldraw
-        persistenceKey="dsh-image-gen-workbench-v1"
+        persistenceKey="intent-canvas-workbench-v1"
         sessionId={sessionId}
         components={TL_COMPONENTS}
         onMount={onMount}

@@ -164,7 +164,7 @@ describe('settings card credential actions', () => {
   it.each(['拉取模型', '测试连接'])('requires saving a changed Google protocol before %s', action => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const form = formHarness('zh', {}, 'google')
+    const form = formHarness('zh', { googleBackend: 'gemini' }, 'google')
     form.field('请求协议', 'native')
     form.click(action)
     expect(form.rowText()).toContain('请求协议尚未保存')
@@ -172,7 +172,7 @@ describe('settings card credential actions', () => {
   })
 
   it.each(['zh', 'en'])('saves and reopens the Google native protocol setting in %s', async lang => {
-    const form = formHarness(lang, {}, 'google')
+    const form = formHarness(lang, { googleBackend: 'gemini' }, 'google')
     form.field(lang === 'zh' ? '请求协议' : 'Request protocol', 'native')
     form.typeURL('https://relay.example/v1beta')
     form.save()
@@ -184,6 +184,48 @@ describe('settings card credential actions', () => {
     form.field(lang === 'zh' ? '请求协议' : 'Request protocol', 'interactions')
     form.save()
     await vi.waitFor(() => expect(form.setSetting).toHaveBeenCalledWith('googleNative', false))
+  })
+
+  it('defaults Google to Vertex AI and saves the project and location for Nano Banana 3', async () => {
+    const form = formHarness('zh', {}, 'google')
+    expect(form.rowText()).toContain('Vertex AI')
+    expect(form.rowText()).toContain('gemini-nano-banana-3')
+    form.field('Google Cloud 项目 ID', ' demo-project ')
+    form.field('位置', ' global ')
+    form.save()
+    await vi.waitFor(() => expect(form.setSetting).toHaveBeenCalledWith('googleProject', 'demo-project'))
+    expect(form.setSetting).toHaveBeenCalledWith('googleBackend', 'vertex')
+    expect(form.setSetting).toHaveBeenCalledWith('googleLocation', 'global')
+    expect(form.setSetting).toHaveBeenCalledWith('googleEndpoint', 'https://aiplatform.googleapis.com/v1beta1')
+    hooks.values = []
+    form.expand()
+    expect(form.rowText()).toContain('aiplatform.googleapis.com/v1beta1')
+    expect(form.rowText()).toContain('Vertex AI 使用 Google Cloud API Key')
+  })
+
+  it('saves Vertex express mode with the project ID left empty and the v1beta1 default', async () => {
+    const form = formHarness('zh', {}, 'google')
+    expect(form.rowText()).toContain('Google Cloud 项目 ID（可选）')
+    expect(form.rowText()).toContain('Express')
+    form.save()
+    await vi.waitFor(() => expect(form.setSetting).toHaveBeenCalledWith('googleProject', ''))
+    expect(form.setSetting).toHaveBeenCalledWith('googleEndpoint', 'https://aiplatform.googleapis.com/v1beta1')
+    expect(form.setSetting).toHaveBeenCalledWith('googleLocation', 'global')
+  })
+
+  it('shows the v1beta1 default for a saved legacy v1 default endpoint', () => {
+    const form = formHarness('zh', { googleBackend: 'vertex', googleEndpoint: 'https://aiplatform.googleapis.com/v1' }, 'google')
+    expect(form.rowText()).toContain('https://aiplatform.googleapis.com/v1beta1')
+  })
+
+  it('requires saving changed Vertex project settings before testing the connection', () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const form = formHarness('zh', {}, 'google')
+    form.field('Google Cloud 项目 ID', 'demo-project')
+    form.click('测试连接')
+    expect(form.rowText()).toContain('Google API 设置尚未保存')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it.each([

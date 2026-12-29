@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { imageRef, type ToolCallBlock } from './image-ref.js'
 import { imageResultsFromMeta, type ImageResultPresentation } from './image-result-node.js'
 import {
@@ -106,7 +106,7 @@ function ImageResultCard({
   const [regeneratePrompt, setRegeneratePrompt] = useState('')
   const [regenerateError, setRegenerateError] = useState<string>()
   const [isRegenerating, setIsRegenerating] = useState(false)
-  const regenerateControllerRef = useRef<AbortController>()
+  const regenerateControllerRef = useRef<AbortController | undefined>(undefined)
   const regenerateTextareaRef = useRef<HTMLTextAreaElement>(null)
   const lang = usePluginLanguage(locale)
 
@@ -139,6 +139,10 @@ function ImageResultCard({
       ...(result.sourceAttachmentIds !== undefined && result.sourceAttachmentIds.length > 0
         ? { sourceAttachmentIds: [...result.sourceAttachmentIds] }
         : {}),
+      ...(result.intent === undefined ? {} : {
+        intentRevision: result.intent.revision,
+        intentTags: [...result.intent.tags],
+      }),
       ...(sessionId ? { sessionId } : {}),
     })
   }, [result?.attachment.attachmentId])
@@ -179,7 +183,7 @@ function ImageResultCard({
     return () => { window.removeEventListener('keydown', onKeyDown) }
   }, [previewOpen])
 
-  const currentUrlRef = useRef<string | undefined>()
+  const currentUrlRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     return () => {
@@ -342,6 +346,15 @@ function ImageResultCard({
   if (attachment === undefined) return <div className="dsh-ig-loading">{t('generating')}</div>
   return <section className="dsh-ig-result" aria-label={t('generatedTitle')}>
     <div className="dsh-ig-result-title">{t('generatedTitle')}</div>
+    {/* The revision badge ties this picture to the exact tag snapshot that
+        compiled its prompt, so a series stays traceable across turns. */}
+    {activeResult !== undefined && 'intent' in activeResult && activeResult.intent !== undefined ? (
+      <div className="ic-badge" title={activeResult.intent.tags.join(' · ')}>
+        <span className="ic-badge-rev">#{activeResult.intent.revision}</span>
+        <span className="ic-badge-tags">{activeResult.intent.tags.slice(0, 3).join(' · ')}{activeResult.intent.tags.length > 3 ? ' …' : ''}</span>
+        {activeResult.intent.locked.length > 0 ? <span className="ic-badge-lock">🔒 {activeResult.intent.locked.length}</span> : null}
+      </div>
+    ) : null}
     {savedTo !== undefined ? <div className="dsh-ig-savedto">{t('savedToPath')}: {savedTo}</div> : null}
     {error !== undefined ? <div className="dsh-ig-error">{error}</div> : null}
     {url === undefined && error === undefined ? <div className="dsh-ig-loading">{t('loading')}</div> : null}

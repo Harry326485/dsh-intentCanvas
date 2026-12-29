@@ -15,6 +15,16 @@ export interface ImageResultPresentation {
   readonly seed?: number
   /** Attachment ids of the edit sources when this image came from edit_image; used to rebuild canvas edit chains. */
   readonly sourceAttachmentIds?: readonly string[]
+  /**
+   * IntentCanvas provenance: the prompt revision this image was compiled from
+   * plus the tags that were active. Absent for imported or pre-plugin images.
+   */
+  readonly intent?: {
+    readonly revision: number
+    readonly tagVersion: number
+    readonly tags: readonly string[]
+    readonly locked: readonly string[]
+  }
 }
 
 interface ImageResultState {
@@ -144,7 +154,7 @@ function appendResult(
 /** Parse the plugin-owned durable presentation metadata from a Tool result event. */
 export function imageResultFromMeta(value: unknown): ImageResultPresentation | undefined {
   const meta = record(value)
-  if (meta?.kind !== 'dsh-image-gen') return undefined
+  if (meta?.kind !== 'intent-canvas') return undefined
   const attachment = imageAttachment(meta.attachment)
   if (attachment === undefined) return undefined
   return {
@@ -156,13 +166,27 @@ export function imageResultFromMeta(value: unknown): ImageResultPresentation | u
     output: stringValue(meta.output, ''),
     ...(typeof meta.savedTo === 'string' ? { savedTo: meta.savedTo } : {}),
     ...(typeof meta.seed === 'number' ? { seed: meta.seed } : {}),
+    ...(intentOf(meta.intent) === undefined ? {} : { intent: intentOf(meta.intent)! }),
+  }
+}
+
+/** Validate the intent provenance block so a malformed value never reaches the UI. */
+function intentOf(value: unknown): ImageResultPresentation['intent'] | undefined {
+  const intent = record(value)
+  if (intent === undefined) return undefined
+  if (typeof intent.revision !== 'number' || !Number.isInteger(intent.revision) || intent.revision < 0) return undefined
+  return {
+    revision: intent.revision,
+    tagVersion: typeof intent.tagVersion === 'number' && Number.isInteger(intent.tagVersion) ? intent.tagVersion : 0,
+    tags: Array.isArray(intent.tags) ? intent.tags.filter((tag): tag is string => typeof tag === 'string') : [],
+    locked: Array.isArray(intent.locked) ? intent.locked.filter((tag): tag is string => typeof tag === 'string') : [],
   }
 }
 
 /** Parse all successful images from either a single or batch Tool result. */
 export function imageResultsFromMeta(value: unknown): readonly ImageResultPresentation[] {
   const meta = record(value)
-  if (meta?.kind === 'dsh-image-gen-batch' && Array.isArray(meta.images)) {
+  if (meta?.kind === 'intent-canvas-batch' && Array.isArray(meta.images)) {
     return meta.images.flatMap(image => {
       const result = imageResultFromMeta(image)
       return result === undefined ? [] : [result]

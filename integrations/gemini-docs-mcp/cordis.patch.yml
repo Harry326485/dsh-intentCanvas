@@ -1,0 +1,10 @@
+- insert:
+    - id: gemini-docs-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: geminiDocs
+        transport: streamable-http
+        url: https://gemini-api-docs-mcp.dev
+        startupTimeoutMs: 15000
+        toolCallTimeoutMs: 60000
+        failOnStartupError: false

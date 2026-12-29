@@ -1,7 +1,7 @@
 /** Keep a manually refreshed public catalog available across plugin restarts. */
 import type { InspirationCatalog } from '../inspiration.js'
 
-const DB_NAME = 'dsh-image-gen-inspiration'
+const DB_NAME = 'intent-canvas-inspiration'
 const STORE = 'catalog'
 const IMAGE_STORE = 'images'
 const KEY = 'latest'

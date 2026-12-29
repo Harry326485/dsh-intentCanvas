@@ -52,7 +52,7 @@ describe('zip progress jobs', () => {
     mod.updateZipJob('123e4567-e89b-12d3-a456-426614174000', 2)
 
     const res = new FakeResponse()
-    mod.serveZipProgress(request('GET', '/plugins/dsh-image-gen/zip/progress?token=123e4567-e89b-12d3-a456-426614174000'), res as unknown as ServerResponse)
+    mod.serveZipProgress(request('GET', '/plugins/intent-canvas/zip/progress?token=123e4567-e89b-12d3-a456-426614174000'), res as unknown as ServerResponse)
     expect(res.status).toBe(200)
     expect(res.headers['content-type']).toContain('text/event-stream')
     expect(res.body()).toContain('"done":2')
@@ -72,7 +72,7 @@ describe('zip progress jobs', () => {
     expect(mod.cancelZipJob('missing-token-123')).toBe(false)
 
     const res = new FakeResponse()
-    mod.serveZipCancel(request('POST', '/plugins/dsh-image-gen/zip/cancel?token=123e4567-e89b-12d3-a456-426614174000'), res as unknown as ServerResponse)
+    mod.serveZipCancel(request('POST', '/plugins/intent-canvas/zip/cancel?token=123e4567-e89b-12d3-a456-426614174000'), res as unknown as ServerResponse)
     expect(res.status).toBe(200)
     expect(res.body()).toBe('{"ok":true}')
   })
@@ -81,7 +81,7 @@ describe('zip progress jobs', () => {
     const mod = await import('../src/zip-progress.js')
     const token = '123e4567-e89b-12d3-a456-426614174000'
     const res = new FakeResponse()
-    mod.serveZipProgress(request('GET', '/plugins/dsh-image-gen/zip/progress?token=' + token), res as unknown as ServerResponse)
+    mod.serveZipProgress(request('GET', '/plugins/intent-canvas/zip/progress?token=' + token), res as unknown as ServerResponse)
     expect(mod.cancelZipJob(token)).toBe(true)
     mod.createZipJob(token, 3)
     expect(mod.isZipJobCancelled(token)).toBe(true)
@@ -92,13 +92,13 @@ describe('zip progress jobs', () => {
     const token = '123e4567-e89b-12d3-a456-426614174000'
     const body = new URLSearchParams({ items: JSON.stringify([]), token }).toString()
     const stream = Readable.from([Buffer.from(body)]) as unknown as IncomingMessage
-    Object.assign(stream, { method: 'POST', url: '/plugins/dsh-image-gen/zip', headers: { host: '127.0.0.1:8765', 'content-type': 'application/x-www-form-urlencoded' } })
+    Object.assign(stream, { method: 'POST', url: '/plugins/intent-canvas/zip', headers: { host: '127.0.0.1:8765', 'content-type': 'application/x-www-form-urlencoded' } })
     const res = new FakeResponse()
     await serveZip(stream, res as unknown as ServerResponse, { readImage: async () => { throw new Error('unused') } })
     expect(res.status).toBe(400)
 
     const sse = new FakeResponse()
-    serveZipProgress(request('GET', '/plugins/dsh-image-gen/zip/progress?token=' + token), sse as unknown as ServerResponse)
+    serveZipProgress(request('GET', '/plugins/intent-canvas/zip/progress?token=' + token), sse as unknown as ServerResponse)
     expect(sse.status).toBe(200)
     expect(sse.body()).toContain('"state":"error"')
     expect(sse.writableEnded).toBe(true)
@@ -107,12 +107,12 @@ describe('zip progress jobs', () => {
   it('finishes an oversized form job using the token available before body parsing', async () => {
     const token = 'oversized-form-job-1234'
     const stream = Readable.from([Buffer.from('items=' + 'x'.repeat(200))]) as unknown as IncomingMessage
-    Object.assign(stream, { method: 'POST', url: '/plugins/dsh-image-gen/zip?token=' + token, headers: { host: '127.0.0.1:8765', 'content-type': 'application/x-www-form-urlencoded' } })
+    Object.assign(stream, { method: 'POST', url: '/plugins/intent-canvas/zip?token=' + token, headers: { host: '127.0.0.1:8765', 'content-type': 'application/x-www-form-urlencoded' } })
     const res = new FakeResponse()
     await serveZip(stream, res as unknown as ServerResponse, { maxBodyBytes: 64, readImage: vi.fn() })
     expect(res.status).toBe(413)
     const sse = new FakeResponse()
-    serveZipProgress(request('GET', '/plugins/dsh-image-gen/zip/progress?token=' + token), sse as unknown as ServerResponse)
+    serveZipProgress(request('GET', '/plugins/intent-canvas/zip/progress?token=' + token), sse as unknown as ServerResponse)
     expect(sse.body()).toContain('"state":"error"')
     expect(sse.writableEnded).toBe(true)
   })
@@ -120,11 +120,11 @@ describe('zip progress jobs', () => {
   it('answers 404 for malformed tokens and waits for a valid one', async () => {
     const mod = await import('../src/zip-progress.js')
     const bad = new FakeResponse()
-    mod.serveZipProgress(request('GET', '/plugins/dsh-image-gen/zip/progress?token=bad'), bad as unknown as ServerResponse)
+    mod.serveZipProgress(request('GET', '/plugins/intent-canvas/zip/progress?token=bad'), bad as unknown as ServerResponse)
     expect(bad.status).toBe(404)
 
     const waiting = new FakeResponse()
-    mod.serveZipProgress(request('GET', '/plugins/dsh-image-gen/zip/progress?token=123e4567-e89b-12d3-a456-426614174000'), waiting as unknown as ServerResponse)
+    mod.serveZipProgress(request('GET', '/plugins/intent-canvas/zip/progress?token=123e4567-e89b-12d3-a456-426614174000'), waiting as unknown as ServerResponse)
     expect(waiting.status).toBe(200)
     mod.createZipJob('123e4567-e89b-12d3-a456-426614174000', 3)
     mod.updateZipJob('123e4567-e89b-12d3-a456-426614174000', 1)

@@ -182,7 +182,7 @@ describe('inspiration HTTP route', () => {
     await fetch(`${url}/image/awesome-gpt-image-2/${item.id}`, { headers: { origin: url } })
     await drainCacheWrites()
 
-    const cacheDir = join(tmpHome!, '.dsh', 'cache', 'dsh-image-gen', 'inspiration')
+    const cacheDir = join(tmpHome!, '.dsh', 'cache', 'intent-canvas', 'inspiration')
     const filesBefore = readdirSync(cacheDir).filter(name => /\.(jpg|png|webp)$/i.test(name))
     expect(filesBefore.length).toBeGreaterThan(0)
 
@@ -223,7 +223,7 @@ describe('inspiration HTTP route', () => {
     await drainCacheWrites()
 
     // The disk cache should NOT contain the image because epoch changed
-    const cacheDir = join(tmpHome!, '.dsh', 'cache', 'dsh-image-gen', 'inspiration')
+    const cacheDir = join(tmpHome!, '.dsh', 'cache', 'intent-canvas', 'inspiration')
     const files = existsSync(cacheDir) ? readdirSync(cacheDir).filter(name => /\.(jpg|png|webp)$/i.test(name)) : []
     expect(files).toHaveLength(0)
   })

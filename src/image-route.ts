@@ -215,7 +215,7 @@ export async function serveSaveWorkspace(
 /** Validate the persisted reference carried by a tool presentation. */
 export function imageAttachmentFromMeta(meta: unknown): ImageAttachmentRef | undefined {
   const value = record(meta)
-  if (value?.kind !== 'dsh-image-gen') return undefined
+  if (value?.kind !== 'intent-canvas') return undefined
   return parseImageAttachmentRef(value.attachment)
 }
 

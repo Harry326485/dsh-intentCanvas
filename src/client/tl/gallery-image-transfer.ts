@@ -2,7 +2,7 @@ import type { GalleryItem } from '../gallery-store.js'
 import type { TlLandingItem } from './tl-canvas-bridge.js'
 import { CANVAS_MAX_PROMPT_CHARS } from '../../shared.js'
 
-export const GALLERY_IMAGE_MIME = 'application/x-dsh-image-gen-gallery-image'
+export const GALLERY_IMAGE_MIME = 'application/x-intent-canvas-gallery-image'
 const EXTENSIONS = new Map([['image/png', 'png'], ['image/jpeg', 'jpg'], ['image/webp', 'webp'], ['image/gif', 'gif']])
 type DragStart = { dataTransfer: DataTransfer | null; preventDefault(): void }
 

@@ -25,6 +25,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: pnpm test
+      # Also runs scripts/check-bundle.mjs, which fails on a factory-id mismatch.
       - run: pnpm run build
-      - run: pnpm run pack:check
-      - run: pnpm run test:package
+      # Packs the build and installs it into a temporary profile; needs network.
+      - run: node scripts/check-package.mjs

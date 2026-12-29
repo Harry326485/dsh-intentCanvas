@@ -1,7 +1,7 @@
 /** Persistent, bounded browser cache for publicly proxied inspiration images. */
 import { INSPIRATION_ROUTE } from '../shared.js'
 
-const DB_NAME = 'dsh-image-gen-inspiration'
+const DB_NAME = 'intent-canvas-inspiration'
 const STORE = 'images'
 const CATALOG_STORE = 'catalog'
 const MAX_ENTRIES = 120

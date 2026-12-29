@@ -57,17 +57,17 @@ describe('preview route', () => {
     expect(res.headers['cache-control']).toContain('immutable')
     expect(res.headers.etag).toBe('"' + VARIANT.variantId + '"')
     expect(res.body().toString()).toBe('jpeg-bytes')
-    expect(readImageRequest).toHaveBeenCalledWith(REF, { width: 1600, height: 1600, maxBytes: 512 * 1024 })
+    expect(readImageRequest).toHaveBeenCalledWith(REF, { width: 1600, height: 1600, maxImageBytes: 512 * 1024, imageTargetBytes: 512 * 1024 })
   })
 
   it('clamps the requested width between 256 and 2048', async () => {
     const readImageRequest = vi.fn(async () => VARIANT)
     const url = previewUrlFor(REF) + '&w=9999'
     await servePreview(getRequest(url), new FakeResponse() as unknown as ServerResponse, { readImageRequest })
-    expect(readImageRequest).toHaveBeenLastCalledWith(REF, { width: 2048, height: 2048, maxBytes: 512 * 1024 })
+    expect(readImageRequest).toHaveBeenLastCalledWith(REF, { width: 2048, height: 2048, maxImageBytes: 512 * 1024, imageTargetBytes: 512 * 1024 })
     const small = previewUrlFor(REF) + '&w=1'
     await servePreview(getRequest(small), new FakeResponse() as unknown as ServerResponse, { readImageRequest })
-    expect(readImageRequest).toHaveBeenLastCalledWith(REF, { width: 256, height: 256, maxBytes: 512 * 1024 })
+    expect(readImageRequest).toHaveBeenLastCalledWith(REF, { width: 256, height: 256, maxImageBytes: 512 * 1024, imageTargetBytes: 512 * 1024 })
   })
 
   it('answers 304 when the variant ETag matches', async () => {
@@ -85,7 +85,7 @@ describe('preview route', () => {
 
   it('rejects malformed refs and non-GET methods', async () => {
     const bad = new FakeResponse()
-    await servePreview(getRequest('/plugins/dsh-image-gen/preview?ref=nope'), bad as unknown as ServerResponse, deps())
+    await servePreview(getRequest('/plugins/intent-canvas/preview?ref=nope'), bad as unknown as ServerResponse, deps())
     expect(bad.status).toBe(400)
     const post = new FakeResponse()
     await servePreview({ method: 'POST', url: previewUrlFor(REF), headers: { host: '127.0.0.1:8765' } } as unknown as IncomingMessage, post as unknown as ServerResponse, deps())

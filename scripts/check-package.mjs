@@ -18,9 +18,9 @@ const npm = [
 ].find(existsSync)
 assert.ok(npm, 'npm must be installed with Node for the isolated package check')
 const temporaryRoot = realpathSync(tmpdir())
-const home = realpathSync(await mkdtemp(join(temporaryRoot, 'dsh-image-gen-package-')))
+const home = realpathSync(await mkdtemp(join(temporaryRoot, 'intent-canvas-package-')))
 assert.equal(dirname(home), temporaryRoot)
-assert.ok(basename(home).startsWith('dsh-image-gen-package-'))
+assert.ok(basename(home).startsWith('intent-canvas-package-'))
 
 try {
   console.log('Packing the current plugin build for an independent installation...')
@@ -31,24 +31,25 @@ try {
   const tarball = join(home, packed[0].filename)
   await writeFile(join(home, 'package.json'), JSON.stringify({
     name: 'image-gen-package-verification', private: true, type: 'module', dependencies: {
-      'dsh-image-gen': `file:${tarball.replaceAll('\\', '/')}`,
-      '@deepseek-ai/cordis': '4.0.5',
-      '@deepseek-ai/schemastery': '3.18.4',
-      '@deepseek-ai/dsh-app-boot': '0.2.0-rc.2',
-      '@deepseek-ai/dsh-config-editor': '0.2.0-rc.2',
-      '@deepseek-ai/dsh-settings': '0.2.0-rc.2',
+      'intent-canvas': `file:${tarball.replaceAll('\\', '/')}`,
+      '@deepseek-ai/cordis': '4.2.1',
+      '@deepseek-ai/schemastery': '3.20.1',
+      '@deepseek-ai/dsh-app-boot': '0.3.0-rc.4',
+      '@deepseek-ai/dsh-config-editor': '0.3.0-rc.4',
+      '@deepseek-ai/dsh-settings': '0.3.0-rc.4',
       'schemastery-legacy': 'npm:@deepseek-ai/schemastery@3.18.2',
-      react: '18.3.1',
-      'react-test-renderer': '18.3.1',
+      react: '19.3.1',
+      'react-dom': '19.3.1',
+      'react-test-renderer': '19.3.1',
     },
   }, null, 2))
-  console.log('Installing the tarball with published DSH 0.2.0-rc.2 services...')
+  console.log('Installing the tarball with published DSH 0.3.0-rc.4 services...')
   execFileSync(process.execPath, [npm, 'install', '--ignore-scripts', '--no-audit', '--no-fund'], {
     cwd: home, stdio: 'inherit', timeout: 180_000,
   })
-  assert.ok(!realpathSync(join(home, 'node_modules', 'dsh-image-gen')).startsWith(root), 'The installed plugin must not link to the source checkout')
+  assert.ok(!realpathSync(join(home, 'node_modules', 'intent-canvas')).startsWith(root), 'The installed plugin must not link to the source checkout')
   await copyFile(join(root, 'scripts', 'fixtures', 'package-settings.mjs'), join(home, 'verify.mjs'))
-  for (const version of ['3.18.4', '3.18.2']) {
+  for (const version of ['3.20.1', '3.18.2']) {
     execFileSync(process.execPath, [join(home, 'verify.mjs'), version], { cwd: home, stdio: 'inherit', timeout: 60_000 })
   }
 } finally {

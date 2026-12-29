@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "IntentCanvas",
+    "description": "Guided image generation for non-experts: the agent maintains visual, editable, persistent intent tags and compiles every prompt from them, so a series keeps one visual identity."
+  }
+}

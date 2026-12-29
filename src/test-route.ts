@@ -2,17 +2,21 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { withOpenAICompatChannel, type Config, type ImageProvider } from './config.js'
 import { redactSecrets } from './redact.js'
-import { googleModelsEndpoint } from './google.js'
+import { googleModelsEndpoint, vertexGoogleEndpoint, vertexGoogleModelsEndpoint } from './google.js'
 import type { SubscriptionManager } from './subscription.js'
 import {
   DEFAULT_COMFYUI_BASE_URL,
   DEFAULT_DASHSCOPE_ENDPOINT,
+  DEFAULT_GOOGLE_MODEL,
+  DEFAULT_GOOGLE_ENDPOINT,
   DEFAULT_OPENAI_BASE_URL,
   DEFAULT_SEEDREAM_BASE_URL,
   DEFAULT_XAI_BASE_URL,
   DEFAULT_ZHIPU_BASE_URL,
   IMAGE_PROVIDERS,
+  googleBackendOf,
   isSubscriptionProvider,
+  normalizeGoogleEndpoint,
   TEST_CONNECTION_ROUTE,
   type CloudImageProvider,
 } from './shared.js'
@@ -26,6 +30,12 @@ const PROBE_TIMEOUT_MS = 10_000
 export interface ProbeTarget {
   url: string
   headers: Record<string, string>
+  /**
+   * POST body for probes that are not a plain model-list GET. Vertex AI
+   * express keys are probed with a cheap countTokens call because the
+   * publisher-model list is not part of the express-mode surface.
+   */
+  body?: string
 }
 
 /**
@@ -48,7 +58,19 @@ export function probeTarget(
     throw new Error('Subscription providers are probed through the manager, not probeTarget')
   }
   if (provider === 'google') {
-    return { url: googleModelsUrl(config), headers: { 'x-goog-api-key': apiKey ?? '' } }
+    const headers = { 'x-goog-api-key': apiKey ?? '' }
+    if (googleBackendOf(config) === 'vertex' && (config.googleProject?.trim() ?? '').length === 0) {
+      const base = normalizeGoogleEndpoint(config.googleEndpoint)
+      if (new URL(base).hostname === 'aiplatform.googleapis.com') {
+        const model = config.googleModel?.trim() || DEFAULT_GOOGLE_MODEL
+        return {
+          url: vertexGoogleEndpoint(base, '', 'global', model).replace(/:generateContent$/, ':countTokens'),
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }] }),
+        }
+      }
+    }
+    return { url: googleModelsUrl(config), headers }
   }
   const headers = { authorization: `Bearer ${apiKey ?? ''}` }
   if (provider === 'dashscope') {
@@ -76,6 +98,9 @@ export function probeTarget(
 /** `…/v1beta/interactions` (or any trailing path) becomes `…/v1beta/models`. */
 function googleModelsUrl(config: Config): string {
   const endpoint = config.googleEndpoint
+  if (googleBackendOf(config) === 'vertex') {
+    return vertexGoogleModelsEndpoint(typeof endpoint === 'string' && endpoint.trim().length > 0 ? endpoint : DEFAULT_GOOGLE_ENDPOINT)
+  }
   const fallback = 'https://generativelanguage.googleapis.com/v1beta/models'
   if (typeof endpoint !== 'string' || endpoint.trim().length === 0) return fallback
   return googleModelsEndpoint(endpoint, config.googleNative === true)
@@ -95,25 +120,40 @@ export type ModelsResult =
   | { ok: true; models: string[] }
   | { ok: false; reason: 'missing-key' | 'unauthorized' | 'error'; message?: string }
 
-/** Extract bare model ids from a Google `list models` payload (`models/{id}`). */
+/** Extract bare model ids from a Google `list models` payload (`models/{id}`) or a Vertex publisher-model list (`publishers/google/models/{id}`). */
 export function parseGoogleModelIds(payload: unknown): string[] {
   if (typeof payload !== 'object' || payload === null) return []
-  const models = (payload as { models?: unknown }).models
+  const models = (payload as { models?: unknown }).models ?? (payload as { publisherModels?: unknown }).publisherModels
   if (!Array.isArray(models)) return []
   const ids: string[] = []
   for (const entry of models) {
     if (typeof entry !== 'object' || entry === null) continue
     const name = (entry as { name?: unknown }).name
     if (typeof name !== 'string' || name.length === 0) continue
-    ids.push(name.startsWith('models/') ? name.slice('models/'.length) : name)
+    const marker = '/models/'
+    const index = name.lastIndexOf(marker)
+    ids.push(name.startsWith('models/') ? name.slice('models/'.length) : index >= 0 ? name.slice(index + marker.length) : name)
   }
   return ids
 }
 
-/** Heuristic filter: Gemini image models carry `image`/`imagen` in the id. */
+/** Heuristic filter: Gemini image models carry `image`/`imagen`, or the Nano Banana alias, in the id. */
 export function filterImageModelIds(ids: readonly string[]): string[] {
-  return ids.filter(id => /image|imagen/i.test(id))
+  return ids.filter(id => /image|imagen|nano-banana/i.test(id))
 }
+
+/**
+ * Documented image models for the Vertex publisher-model list. Some API keys
+ * cannot list publisher models (the list is a separate IAM/API-key surface);
+ * these ids still let the Settings picker offer the models the generateContent
+ * adapter can call.
+ */
+export const VERTEX_GOOGLE_IMAGE_MODELS = [
+  'gemini-nano-banana-3',
+  'gemini-nano-banana-2.1',
+  'gemini-3-pro-image',
+  'gemini-3.1-flash-lite-image',
+] as const
 
 /** Narrow filter for the official OpenAI catalog: gpt-image and DALL·E families. */
 export function filterOpenAIImageModelIds(ids: readonly string[]): string[] {
@@ -190,13 +230,16 @@ async function fetchClassifiedJson(
   headers: Record<string, string>,
   apiKey: string | undefined,
   signal?: AbortSignal | undefined,
+  body?: string | undefined,
 ): Promise<ClassifiedResponse> {
-  const response = await fetch(url, {
-    method: 'GET',
+  const init: RequestInit = {
+    method: body === undefined ? 'GET' : 'POST',
     headers,
     signal: signal ?? AbortSignal.timeout(PROBE_TIMEOUT_MS),
     redirect: 'error',
-  }).catch((error: unknown) => {
+  }
+  if (body !== undefined) init.body = body
+  const response = await fetch(url, init).catch((error: unknown) => {
     throw new Error(error instanceof Error ? error.message : String(error))
   })
   if (response.ok) return { ok: true, payload: await response.json().catch(() => null) }
@@ -219,8 +262,18 @@ export async function fetchGoogleImageModels(
   const url = new URL(googleModelsUrl(config))
   url.searchParams.set('pageSize', String(GOOGLE_MODELS_PAGE_SIZE))
   const result = await fetchClassifiedJson(url, { 'x-goog-api-key': apiKey }, apiKey, signal)
-  if (!result.ok) return result
-  return { ok: true, models: filterImageModelIds(parseGoogleModelIds(result.payload)) }
+  if (!result.ok) {
+    // Listing publisher models is a separate surface from generateContent:
+    // express-mode keys have no list method at all, and a project-scoped key
+    // limited to generation can still use the documented catalog.
+    const vertex = googleBackendOf(config) === 'vertex'
+    const express = vertex && (config.googleProject?.trim() ?? '').length === 0
+    if (vertex && (express || result.reason === 'error')) return { ok: true, models: [...VERTEX_GOOGLE_IMAGE_MODELS] }
+    return result
+  }
+  const listed = filterImageModelIds(parseGoogleModelIds(result.payload))
+  if (listed.length > 0 || googleBackendOf(config) !== 'vertex') return { ok: true, models: listed }
+  return { ok: true, models: [...VERTEX_GOOGLE_IMAGE_MODELS] }
 }
 
 /** Pull and filter image-capable models from an OpenAI-compatible endpoint (official, relay, Ark, xAI, Zhipu). */
@@ -294,7 +347,7 @@ export async function probeProviderConnection(
     return { ok: false, reason: 'error', message: 'Base URL is not configured' }
   }
   const target = probeTarget(provider, config, apiKey)
-  const result = await fetchClassifiedJson(target.url, target.headers, apiKey, signal)
+  const result = await fetchClassifiedJson(target.url, target.headers, apiKey, signal, target.body)
   return result.ok ? { ok: true } : result
 }
 
